@@ -1,48 +1,29 @@
-# 68RG (and ~~ZRB~~)
+# Toyobaru Wide Open
 
-## Research
+Toyobaru Wide Open is an owner-focused research and development project working toward end-user-friendly modification of Toyota GR86 and Subaru BRZ Denso head units. The project documents what is known, identifies what still needs validation, and keeps the work grounded in evidence rather than promising consumer-ready features that have not been demonstrated.
 
-[Research index](docs/research/README.md)
+## Project status
 
-## What is this?
+This repository is technical research and component work, not an end-user modification package. It does not currently provide a supported installer, a complete recovery process, or a validated path to consumer-ready wireless projection, cluster customization, telemetry, or other modifications. Head-unit software and hardware vary by market, release, and vehicle. Any future end-user workflow must be reproducible, reversible where possible, and validated on the intended platform before it is presented as supported.
 
-tldr: root ssh access to GR86/BRZ Denso headunits (not for endusers atm)
+## Research and evidence
 
-There is a company that will go unnamed that has created a method to get wireless carplay, wireless android auto, maps on cluster/dash (can draw to 480x272 canvas on it), and whatever other custom app you want on your headunit for the small small price of 200$ with license keys. I believe you should have access and control to your hardware and car that you own, so I went digging to figure out how they achieved this. I stopped at acquiring root ssh access so it's up to you to continue building cool things (personally got wireless carplay on my unit) like customizable DSP as an alternative to external DSPs, telemetry saving similar to Honda LogR for autox and track days synced with the builtin track timer and racechrono, instagram reels (~~don't drive distracted~~) on the dash, and more. the headunit is your oyster.
+The [research index](docs/research/README.md) consolidates the project's public findings by platform, vehicle data, interfaces, connectivity, diagnostics, emulation, personalization, and applications.
 
-> **NOTE:** I will probably package wireless CarPlay soon™ since I already have it working on my physical, or maybe I'll add the headunit to GTA 6... who knows
-![wireless carplay in emulated headunit](docs/images/wireless-carplay.png)
+Research documents label evidence as **[V] Verified**, **[I] Inferred**, **[E] External/unverified**, or **[GAP] Unknown**. When research conflicts about access, update packages, or emulator behavior, the existing **68RG** material in this repository takes precedence. See the [source register](docs/research/sources.md) for pinned source revisions and exclusions.
 
-## How it work?
+## Repository contents
 
-There are two ways I've gotten ssh access on my USDM 2024 GR86.
+- [`docs/research/`](docs/research/README.md) contains the living research summaries, evidence limits, and source provenance.
+- [`headunit-emu/`](headunit-emu/README.md) contains technical emulator documentation. Its workflows require target-specific inputs and, for some checks, private lab material that is not part of this repository.
+- [`root-ssh/`](root-ssh/firmware-patch-ssh/README.md) contains existing low-level 68RG research components. They are engineering references, not end-user instructions or supported modification procedures.
 
-### Custom partial update package (MSOC)
+## Contributing research
 
-The first way is by creating a custom partial update package targeting MSOC created from an existing firmware dump. Then flashing it onto the headunit through the dealership menu (footnote? accessible by holding left and right skip and pressing volume button/mute 6 times) which allows for software updates via usb. There are a few issues to note with this method. It either requires prior access to the headunit to produce a dump or acquiring a firmware update package for the headunit from an official source. The only other requirements are that the version number is greater than the installed or if it is all Z's to bypass version check. Personally for packaging this for endusers I would avoid this method as it can differ by regions, slow, and carries more risk directly writing to the eeprom.
+Contributions should add sanitized, reproducible evidence with its method and source. Do not commit firmware or dump images, raw captures, credentials, keys, private identities, VINs, serial numbers, generated output, or uncommitted work from other repositories. Record unknowns and limitations alongside positive results.
 
-### iAP2 exploit (likely commercial approach)
+## Questions and credits
 
-And here's how this unnamed company is likely doing it. The gist is well iap2 -> buffer overflow in cover art file transfer -> oob memory write as root -> write to libc -> boom. The exploit can be triggered by a jailbroken iOS device, m series macbook, esp32, rpi, or any other device that can emulate the iap2 protocol enough to trigger the cover art file transfer. This is a much faster, nicer approach that also has the benefit of writing only to ram/memory initially and being able to just shut off the car for 3 mins and restart if it fails.
+Use GitHub issues for questions or research discussion. This project acknowledges the original 68RG work and the community research sources recorded in the [source register](docs/research/sources.md).
 
-## Will I release anything else with this in the future?
-
-Probably not, I saw the post about the unnamed company on r/GR86 and honestly got nerd sniped into figuring this out because 200$ is outrageous for this. I believe the community can build much greater things given easier access to do so!
-
-## Questions?
-
-If you have any additional questions, I am probably not of help but create a github issue and I'll most likely respond. If it is something that you can figure out by reading through the repo or by pointing to the repo to a stochastic parrot, I am less likely to respond.
-
-## Credits
-
-Yes, this was llm assisted, but I also spent the last 3 days alongside my parrot working on this. The unnamed company's work is also credited with hinting me towards the iap2 path via their instructions to open media -> ipod/iphone and for making me work on this.
-
-Would also like to give credit to [rmroller](https://github.com/rmroller) for independently figuring out the iap2 path after our discussion about it.
-
-Now, go do great things!
-
-## Feed my parrots
-
-If you find this project helpful, consider sponsoring me on GitHub so I can buy bird food:
-
-[Feed the birbs on GitHub Sponsors](https://github.com/sponsors/hp3721)
+If you find the project helpful, consider [sponsoring rmroller on GitHub](https://github.com/sponsors/hp3721).

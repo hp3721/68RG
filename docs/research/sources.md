@@ -1,5 +1,7 @@
 # Research sources and exclusions
 
+This register supports evidence-based work toward end-user-friendly modification. It records provenance and exclusions; it does not make an unsupported workflow consumer-ready.
+
 ## Source precedence
 
 The 68RG provenance snapshot is authoritative when research conflicts about access, update packages, or emulator behavior:

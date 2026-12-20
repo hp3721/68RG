@@ -1,6 +1,6 @@
 # Research
 
-This index records public, reviewable Toyobaru headunit research. It distinguishes observed evidence from conclusions and preserves known limits.
+This index supports the project's work toward end-user-friendly, owner-controlled Toyobaru and GR86 head-unit modification. It records public, reviewable research, distinguishes observed evidence from conclusions, and preserves known limits. It is not a consumer-ready product guide or modification procedure.
 
 ## Evidence labels
 
