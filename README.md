@@ -26,4 +26,4 @@ Contributions should add sanitized, reproducible evidence with its method and so
 
 Use GitHub issues for questions or research discussion. This project acknowledges the original 68RG work and the community research sources recorded in the [source register](docs/research/sources.md).
 
-If you find the project helpful, consider [sponsoring rmroller on GitHub](https://github.com/sponsors/hp3721).
+If you find the project helpful, consider [sponsoring hp3721 on GitHub](https://github.com/sponsors/hp3721).
