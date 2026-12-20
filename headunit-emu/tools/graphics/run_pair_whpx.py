@@ -44,7 +44,7 @@ def checked(path, regex):
 def _check_projection_base(base, digest):
     # The launcher has already hashed this file. Bind that verified input to
     # the projection-only root, never a passive or virtual-offer profile. An
-    # explicit emulator-only first-fault witness may extend that exact root.
+    # Explicit emulator-only display diagnostics may extend that exact root.
     path = checked(TMP / "a14-home/iap-projection.json", r"a14-home/iap-projection\.json")
     profile = json.loads(path.read_text(encoding="utf-8-sig"))
     image = profile.get("linux") if isinstance(profile, dict) else None
@@ -53,17 +53,33 @@ def _check_projection_base(base, digest):
         raise ValueError("paired projection requires the pinned projection receiver image")
     if image.get("file") == relative and image["sha256"].lower() == digest:
         return
-    witness_path = checked(TMP / "a14-home/weston-first-fault.json",
-                           r"a14-home/weston-first-fault\.json")
-    witness = json.loads(witness_path.read_text(encoding="utf-8-sig"))
-    if not isinstance(witness, dict):
-        raise ValueError("invalid Weston first-fault profile")
-    extended = witness.get("linux")
-    if (witness.get("base_sha256") != image["sha256"]
-            or not isinstance(extended, dict) or extended.get("file") != relative
-            or not isinstance(extended.get("sha256"), str)
-            or extended["sha256"].lower() != digest):
-        raise ValueError("paired projection requires the pinned projection receiver image")
+    witness_path = TMP / "a14-home/weston-first-fault.json"
+    if witness_path.is_file():
+        checked(witness_path, r"a14-home/weston-first-fault\.json")
+        witness = json.loads(witness_path.read_text(encoding="utf-8-sig"))
+        if not isinstance(witness, dict):
+            raise ValueError("invalid Weston first-fault profile")
+        extended = witness.get("linux")
+        if (witness.get("base_sha256") == image["sha256"]
+                and isinstance(extended, dict) and extended.get("file") == relative
+                and isinstance(extended.get("sha256"), str)
+                and extended["sha256"].lower() == digest):
+            return
+    for name in ("weston-gbm-guard", "carplay-video-shim"):
+        candidate = TMP / f"a14-home/{name}.json"
+        if not candidate.is_file():
+            continue
+        checked(candidate, rf"a14-home/{name}\.json")
+        profile = json.loads(candidate.read_text(encoding="utf-8-sig"))
+        if not isinstance(profile, dict):
+            raise ValueError(f"invalid {name} profile")
+        extension = profile.get("linux")
+        if (profile.get("base_sha256") == image["sha256"]
+                and isinstance(extension, dict) and extension.get("file") == relative
+                and isinstance(extension.get("sha256"), str)
+                and extension["sha256"].lower() == digest):
+            return
+    raise ValueError("paired projection requires the pinned projection receiver image")
 
 
 def _standby_qnx(run, disks):
@@ -355,8 +371,9 @@ class WhpxQmp:
         # Only the writer calls this. Never hold the admission lock during
         # pipe I/O. A blocked command must not block the supervisor deadline.
         if (self.paired_projection and op != "qmp_capabilities" and
-                (not self.auto_virtual_pair or self.auto_pair_done or
-                 op not in ("screendump", "input-send-event"))):
+                (not self.auto_virtual_pair or
+                 op not in ("screendump", "input-send-event") or
+                 (self.auto_pair_done and op == "input-send-event"))):
             return None
         with self.lock:
             if (self.stopping.is_set() and op != "qmp_capabilities") or self._finished():
@@ -388,9 +405,11 @@ class WhpxQmp:
             self.status["ready_ms"] = self.ms()
             print("GR86_WHPX_QMP_READY=1", flush=True)
             # The optional virtual navigation ends immediately after Add
-            # Device. No phone-session frame is sampled or stored.
+            # Device. One private frame can then confirm visible video.
             if not self.stopping.is_set() and self.auto_virtual_pair:
                 observe_auto_pair(self, run)
+                if self.paired_projection and self.auto_pair_done:
+                    observe_projection_frame(self, run)
             elif not self.stopping.is_set() and not (self.paired_first_request or self.paired_projection):
                 if self.manual_compare:
                     from a14_post_pair_frame import serve
@@ -453,6 +472,8 @@ def observe_auto_pair(qmp, run):
 
     frame = run / "auto-virtual-pair.ppm"
     stage = "entry"
+    stage_started = time.monotonic()
+    stall_saved = False
     caution_title = "84d4bb8047fcbcf71d9b9facc83c4cc0428949b0b42dfc10f36e6b1fd3080ace"
     caution_button = "5e1157e60bbaa79bdfdaaf183fa67b93a65ed266746eb371afee2ce0d1208654"
     try:
@@ -477,6 +498,13 @@ def observe_auto_pair(qmp, run):
                        patch_hash(rgb, 305, 394, 189, 51) == caution_button)
             home = home_settings_available(data)
             view = identify(data, home)
+            if (stage == "phone_add" and view != "phone-add" and not stall_saved
+                    and time.monotonic() - stage_started >= 12):
+                # Keep one local frame to diagnose a changed stock UI state.
+                # The display may contain a device name, so never print it.
+                (run / "auto-virtual-pair-stalled.ppm").write_bytes(data)
+                print("GR86_AUTO_PAIR stalled_view=" + view, flush=True)
+                stall_saved = True
             point = None
             if caution:
                 point, stage = (400, 420), "home"
@@ -497,11 +525,40 @@ def observe_auto_pair(qmp, run):
             if released is not True:
                 return
             print("GR86_AUTO_PAIR navigation=" + stage, flush=True)
+            stage_started = time.monotonic()
             if stage == "done":
                 qmp.auto_pair_done = True
                 return
     finally:
         frame.unlink(missing_ok=True)
+
+
+def observe_projection_frame(qmp, run):
+    """Save one private QEMU frame only after the guest maps video surface 5633."""
+    serial = run / "linux-serial.log"
+    frame = run / "carplay-video-private.ppm"
+    cursor = 0
+    marker = b"GR86_IVI_VIDEO_OVERLAY mapped=1 surface=5633"
+    tail = b""
+    while not qmp.stopping.is_set():
+        if serial.is_file():
+            with serial.open("rb") as stream:
+                stream.seek(cursor)
+                chunk = stream.read()
+                cursor = stream.tell()
+            if marker in tail + chunk:
+                qmp.stopping.wait(0.8)
+                if qmp.stopping.is_set():
+                    return
+                if qmp.command("screendump", filename=str(frame), format="ppm") is True:
+                    if frame.is_file() and frame.stat().st_size == 1152015:
+                        print("GR86_CARPLAY_FRAME private_capture=1", flush=True)
+                        return
+                frame.unlink(missing_ok=True)
+                print("GR86_CARPLAY_FRAME private_capture=unknown", flush=True)
+                return
+            tail = chunk[-len(marker):]
+        qmp.stopping.wait(0.2)
 
 
 def settings_probe_ready(run, probe):

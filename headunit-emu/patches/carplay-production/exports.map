@@ -1,0 +1,4 @@
+GR86_PLAYER_1 {
+    global: iAP2ServiceDeviceDiscovered;
+    local: *;
+};
