@@ -16,7 +16,7 @@ Canonical non-68RG research sources:
 
 - Toyobaru-Open-Headunit at `373da28d559b0ccbb90804a8a45db90e5d91f050`: platform, vehicle-data, interface, connectivity, diagnostics, and emulator summaries.
 - GR86/Toyobaru-findings-sync at `91b10f230346693cc47b998fb811220e22232214`: architecture, catalog, updater, CAN, cluster, personalization, hardware, wireless-AA, and application summaries.
-- GR86/gr86-usb-ethernet-evidence-review: sanitized USB Ethernet evidence summary.
+- GR86 USB Ethernet evidence review: `gr86-usb-ethernet-evidence-review/report.md`; report SHA-256 `BAEFA80023D8B84EA62120CE819E652FC087BB0DA37624A358BC87039278F2AF`.
 
 Each domain document names its exact source paths. The imported research is evidence context, not a replacement for 68RG authority in the stated conflict areas.
 

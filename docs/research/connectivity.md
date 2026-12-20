@@ -22,4 +22,4 @@
 
 - `Toyobaru-Open-Headunit@373da28d559b0ccbb90804a8a45db90e5d91f050`: `research/connectivity/projection/README.md` and `usb/README.md`.
 - `Toyobaru-findings-sync@91b10f230346693cc47b998fb811220e22232214`: `docs/hardware/README.md` and `wireless-aa/README.md`.
-- `gr86-usb-ethernet-evidence-review`: `report.md`.
+- `gr86-usb-ethernet-evidence-review/report.md`: SHA-256 `BAEFA80023D8B84EA62120CE819E652FC087BB0DA37624A358BC87039278F2AF`.
