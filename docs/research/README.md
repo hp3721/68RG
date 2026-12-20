@@ -24,32 +24,32 @@ When sources disagree, a claim marked **68RG** is authoritative for access, upda
 
 ### Platform
 
-[GAP] Platform research will be consolidated here with source and method references.
+[Platform findings](platform.md) summarize the documented operating-system split, package layout, and recovery limits.
 
 ### Vehicle data
 
-[GAP] Vehicle-data research will be consolidated here with source and method references.
+[Vehicle-data findings](vehicle-data.md) separate firmware evidence, external decoder candidates, and open signal questions.
 
 ### Interfaces
 
-[GAP] Interface research will be consolidated here with source and method references.
+[Interface findings](interfaces.md) cover the center display, meter path, and visual-asset limits.
 
 ### Connectivity
 
-[GAP] Connectivity research will be consolidated here with source and method references.
+[Connectivity findings](connectivity.md) cover projection, USB Ethernet evidence, and the 68RG access-reference boundary.
 
 ### Diagnostics
 
-[GAP] Diagnostic research will be consolidated here with source and method references.
+[Diagnostic findings](diagnostics.md) summarize DLT evidence and capture-handling limits.
 
 ### Emulation
 
-[GAP] Emulation research will be consolidated here with source and method references.
+[Emulation findings](emulation.md) record bench evidence and private-input restrictions.
 
 ### Personalization
 
-[GAP] Personalization research will be consolidated here with source and method references.
+[Personalization findings](personalization.md) summarize documented HMI and cluster customization boundaries.
 
 ### Applications
 
-[GAP] Application research will be consolidated here with source and method references.
+[Application findings](applications.md) summarize the documented HMI application model and delivery gaps.
