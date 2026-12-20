@@ -1,0 +1,9 @@
+[Unit]
+Description=Isolated QEMU connected-UDP check
+ConditionKernelCommandLine=gr86.controller_fixture=1
+After=gr86-projection-link.service carplay.service
+
+[Service]
+Type=simple
+ExecStart=/bin/sh /opt/gr86-emulator/udp-check.sh
+LimitCORE=0

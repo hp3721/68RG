@@ -1,0 +1,13 @@
+[Unit]
+Description=A14 emulator receiver lifecycle counters
+After=pretty-early.target
+ConditionKernelCommandLine=gr86.projection_phone=1
+ConditionKernelCommandLine=gr86.receiver_link=1
+
+[Service]
+Type=simple
+ExecStart=/bin/sh -c 'exec /bin/sh /opt/gr86-emulator/rx-entries.sh observe >/dev/ttyS0'
+ExecStopPost=/bin/sh /opt/gr86-emulator/rx-entries.sh stop
+StandardError=null
+LimitCORE=0
+Restart=no

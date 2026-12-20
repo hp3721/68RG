@@ -1,0 +1,21 @@
+#!/bin/sh
+# Emulator-only hardware adapter for the exact stock A14 audio invocation.
+# Every other invocation reaches the unmodified stock manager.
+if test "$#" -eq 2 &&
+   test "$1" = '-c' &&
+   test "$2" = '/etc/system/config/audio/io-audio.conf'; then
+    audio_dir=/dev/shmem/loaderfat/audio
+    echo GR86_HDA_ADAPTER_ENTER=1 >> /dev/shmem/platform/gr86_audio_adapter.log
+    if test ! -f "$audio_dir/deva-ctrl-intel_hda.so" ||
+       test ! -f "$audio_dir/deva-mixer-hda.so" ||
+       test ! -f "$audio_dir/hda.cfg"; then
+        echo GR86_HDA_FILES_MISSING=1 >> /dev/shmem/platform/gr86_audio_adapter.log
+        exit 1
+    fi
+    echo GR86_HDA_ADAPTER_FILES_PRESENT=1 >> /dev/shmem/platform/gr86_audio_adapter.log
+    LD_LIBRARY_PATH="$audio_dir:/lib:/usr/lib:/lib/dll:/lib/dll/pci:/base/usr/lib"
+    export LD_LIBRARY_PATH
+    echo GR86_HDA_STOCK_MANAGER_EXEC=1 >> /dev/shmem/platform/gr86_audio_adapter.log
+    exec /sbin/io-audio -c "$audio_dir/hda.cfg"
+fi
+exec /sbin/io-audio "$@"

@@ -1,0 +1,16 @@
+[Unit]
+Description=GR86 virtual peer SDP counters
+DefaultDependencies=no
+After=pretty-early.target
+Before=shutdown.target
+Conflicts=shutdown.target
+ConditionKernelCommandLine=|gr86.controller_fixture=1
+ConditionKernelCommandLine=|gr86.bench_compare=1
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'exec /bin/sh /opt/gr86-emulator/sdp-counts.sh arm >/dev/ttyS0'
+ExecStop=/bin/sh -c 'exec /bin/sh /opt/gr86-emulator/sdp-counts.sh stop >/dev/ttyS0'
+StandardError=null
+LimitCORE=0

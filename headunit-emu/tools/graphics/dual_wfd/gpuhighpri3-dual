@@ -1,0 +1,14 @@
+#!/bin/sh
+# Same process-scoped MIDDraw compatibility wrapper as the paired baseline;
+# only its emulator graphics config name changes to the dual topology.
+log=/dev/shmem/platform/gr86_mid_wrapper.log
+echo GR86_WRAPPER_STAGE=entered > "$log"
+echo GR86_WRAPPER_PID=$$ >> "$log"
+GRAPHICS_ROOT=/dev/shmem/loaderfat/vmware
+GRAPHICS_CONF=graphics-dual.conf
+LD_LIBRARY_PATH=/dev/shmem/loaderfat/vmware:/lib:/usr/lib:/lib/dll:/lib/dll/pci:/base/usr/lib
+LD_PRELOAD=/dev/shmem/loaderfat/vmware/libgr86-meter-egl2-probe.so
+export GRAPHICS_ROOT GRAPHICS_CONF LD_LIBRARY_PATH LD_PRELOAD
+echo GR86_WRAPPER_STAGE=exec_mid >> "$log"
+: > /dev/shmem/platform/gr86_vmware_mid_wrapper_invoked
+exec /usr/local/base/usr/bin/MIDDraw >> "$log" 2>&1

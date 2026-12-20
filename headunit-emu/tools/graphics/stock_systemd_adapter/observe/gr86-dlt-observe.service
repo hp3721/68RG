@@ -1,0 +1,14 @@
+[Unit]
+Description=GR86 emulator DLT capture (diagnostic only)
+Requires=dlt.service mount-log.service
+After=dlt.service mount-log.service
+
+[Service]
+Type=simple
+User=ivilinux
+Group=sysmngr
+UMask=0077
+ExecStart=/bin/sh /opt/gr86-emulator/gr86-dlt-observe-run.sh
+Restart=always
+RestartSec=1
+

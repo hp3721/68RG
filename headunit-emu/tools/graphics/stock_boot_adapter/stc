@@ -1,0 +1,7 @@
+#!/bin/sh
+# Passive measurement, confined to the service in the disposable A14 pair.
+if [ "$#" -eq 0 ]; then
+    LD_PRELOAD=/dev/shmem/loaderfat/adapter/libgr86-stc-observe.so
+    export LD_PRELOAD
+fi
+exec /usr/local/base/usr/bin/stc "$@"

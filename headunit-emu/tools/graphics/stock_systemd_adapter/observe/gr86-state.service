@@ -1,0 +1,9 @@
+[Unit]
+Description=GR86 emulator unit and Wayland snapshot (diagnostic only)
+Requires=mount-log.service
+After=mount-log.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/gr86-emulator/gr86-state-snapshot.sh
+

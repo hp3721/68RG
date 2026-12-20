@@ -1,0 +1,8 @@
+#!/bin/sh
+# Disposable A14 guest only. The stock UART SLM component has no arguments.
+if [ "$#" -eq 0 ] && [ -r /dev/shmem/loaderfat/adapter/libgr86-canmid-observe.so ]; then
+    LD_PRELOAD=/dev/shmem/loaderfat/adapter/libgr86-canmid-observe.so
+    export LD_PRELOAD
+fi
+# This absolute path avoids a second lookup in the adapter directory.
+exec /usr/local/base/usr/bin/CANMID_UART "$@"

@@ -1,0 +1,17 @@
+#!/bin/sh
+# The A14 startup script supplies the process link, 254r priority and
+# EXFM startup dependency. Use the same GPU as Screen for its real redraw
+# test. No EGL probe, replacement pixels, or changes to the monitor.
+set -eu
+module_dir=/dev/shmem/loaderfat/vmware
+test -x /usr/local/base/usr/bin/gpuhighpri2
+test -r "$module_dir/graphics-dual.conf"
+GRAPHICS_ROOT="$module_dir"
+GRAPHICS_CONF=graphics-dual.conf
+LD_LIBRARY_PATH="$module_dir:/lib:/usr/lib:/lib/dll:/lib/dll/pci:/base/usr/lib"
+export GRAPHICS_ROOT GRAPHICS_CONF LD_LIBRARY_PATH
+# The factory parent redirects stdout. Record wrapper entry only, never
+# service readiness. Failure to record it must not block the real monitor.
+( : > /dev/shmem/gr86_redraw_env ) || true
+echo GR86_VMWARE_REDRAW_START
+exec /usr/local/base/usr/bin/gpuhighpri2 "$@"

@@ -1,0 +1,17 @@
+#!/bin/sh
+# A real vp0 has already been named. Observe only the two A14 operations.
+# These markers are requests, never evidence of an address or link.
+log=/dev/shmem/platform/gr86_network_adapter.log
+if test "$#" -eq 5 &&
+   test "$1" = vp0 && test "$2" = 172.16.21.2 &&
+   test "$3" = netmask && test "$4" = 255.255.255.0 &&
+   test "$5" = up; then
+    echo GR86_NATIVE_VP0_ADDRESS=attempt >> "$log"
+elif test "$#" -eq 7 &&
+     test "$1" = vp0 && test "$2" = tcp4csum &&
+     test "$3" = udp4csum && test "$4" = tcp6csum &&
+     test "$5" = udp6csum && test "$6" = tso4 &&
+     test "$7" = tso6; then
+    echo GR86_NATIVE_VP0_OPTIONS=attempt >> "$log"
+fi
+exec /sbin/ifconfig "$@"

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Private FHI / VMware board only. The genuine monitor, its deadlines and
+# recovery paths stay in the A14 image. No service receives a new name.
+base=/usr/local/base/usr/bin
+board=/dev/shmem/loaderfat/adapter/psm-board
+PATH="$base:/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/bin:/proc/boot"
+export PATH
+if [ "$#" -eq 0 ] && test -r "$board/libPSM_Manifest.so.1"; then
+    LD_LIBRARY_PATH="$board${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export LD_LIBRARY_PATH
+fi
+if ! test -x "$base/psm"; then
+    echo GR86_NATIVE_EXEC=psm-missing >&2
+    exit 126
+fi
+exec psm "$@"

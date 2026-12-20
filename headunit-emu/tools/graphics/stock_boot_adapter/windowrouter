@@ -1,0 +1,9 @@
+#!/bin/sh
+# Emulator-only exact-argv trace adapter. SLM invokes stock windowrouter
+# without arguments; every other invocation delegates unchanged.
+if test "$#" -eq 0; then
+    LD_PRELOAD=/dev/shmem/loaderfat/adapter/libgr86-windowrouter-spawn-probe.so
+    export LD_PRELOAD
+    exec /usr/local/base/usr/bin/windowrouter
+fi
+exec /usr/local/base/usr/bin/windowrouter "$@"

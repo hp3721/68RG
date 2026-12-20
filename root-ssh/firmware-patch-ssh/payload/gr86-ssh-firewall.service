@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep SSH (5657) and ICMP open for GR86 root access
+After=firewall.service tcf_network_manager.service tcf_smartphone_networkmanager.service network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/gr86-ssh-firewall.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

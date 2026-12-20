@@ -1,0 +1,20 @@
+[Unit]
+Description=GR86 QEMU virtual display (emulator only)
+DefaultDependencies=no
+Requires=systemd-tmpfiles-setup.service
+After=systemd-tmpfiles-setup.service
+
+[Service]
+Type=simple
+Environment=XDG_RUNTIME_DIR=/tmp
+Environment=GR86_QEMU_VGA=1
+Environment=GR86_QEMU_CROP_LEFT=1
+Environment=GR86_QEMU_TABLET_INPUT=1
+ExecStartPre=/sbin/modprobe xhci_pci
+ExecStartPre=/bin/mkdir -p /run/output
+ExecStartPre=/bin/chown ivilinux:ivilinux /run/output
+ExecStart=/opt/gr86-emulator/gr86-compositor
+ExecStartPost=/bin/sh -c 'until test -S /tmp/gr86-0; do sleep 0.1; done'
+TimeoutStartSec=30
+Restart=on-failure
+

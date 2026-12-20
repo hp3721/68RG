@@ -1,0 +1,11 @@
+[Unit]
+Description=GR86 isolated Linux projection interface
+DefaultDependencies=no
+After=pretty-early.target
+Before=mdnsresponder.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh /opt/gr86-emulator/projection-link.sh
+LimitCORE=0

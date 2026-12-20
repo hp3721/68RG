@@ -1,0 +1,15 @@
+#!/bin/sh
+# Disposable emulator only. Use the VMware board data only when explicitly
+# staged. The actual monitor still decides whether each role is healthy.
+if [ "$#" -eq 0 ]; then
+    base=/dev/shmem/loaderfat/adapter
+    if test -r "$base/libgr86-pbm-delivery.so"; then
+        LD_PRELOAD="$base/libgr86-pbm-delivery.so"
+        export LD_PRELOAD
+    fi
+    if test -r "$base/board/libPBM_Manifest.so.1"; then
+        LD_LIBRARY_PATH="$base/board${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+        export LD_LIBRARY_PATH
+    fi
+fi
+exec /usr/local/base/usr/bin/PBM "$@"

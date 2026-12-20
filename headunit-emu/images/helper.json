@@ -1,0 +1,1278 @@
+{
+ "adapter/ButtonPublisherForFHI": [
+  "efda8285b3bf96bc5c7189b6b1cda4a5610feee493a83439efad79b7deb2536d",
+  "source",
+  "tools/graphics/stock_boot_adapter/ButtonPublisherForFHI"
+ ],
+ "adapter/CANMID_UART": [
+  "ea80621ea369f529ae7b6fa1d37df7f50ee1ea950805580942515f178856a431",
+  "source",
+  "tools/graphics/stock_boot_adapter/native_names/launch-stock.sh"
+ ],
+ "adapter/PBM": [
+  "9b7ba9c4df8503accaeeff9ee81a0c031e245a62b9348f0c6fe18af9507cc2ec",
+  "source",
+  "tools/graphics/stock_boot_adapter/PBM"
+ ],
+ "adapter/SlaveController": [
+  "ea80621ea369f529ae7b6fa1d37df7f50ee1ea950805580942515f178856a431",
+  "source",
+  "tools/graphics/stock_boot_adapter/native_names/launch-stock.sh"
+ ],
+ "adapter/animation-cpus": [
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "ifs",
+  "hv",
+  21612,
+  0
+ ],
+ "adapter/board/libPBM_Manifest.so.1": [
+  "56234a1c957107d15f67fe8d0640536d44a52a1b59c6c24e072d9d3eede7806b",
+  "build",
+  "libPBM_Manifest.so.1"
+ ],
+ "adapter/boot-events": [
+  "42c42b0b6d924b2c4188cc8eb3b52feda75e797c1139493d9550719ec28f5aa3",
+  "build",
+  "boot-events"
+ ],
+ "adapter/bus_proxy": [
+  "ea80621ea369f529ae7b6fa1d37df7f50ee1ea950805580942515f178856a431",
+  "source",
+  "tools/graphics/stock_boot_adapter/native_names/launch-stock.sh"
+ ],
+ "adapter/gpuhighpri2": [
+  "e185c86a7d862727a532e4584611507d6983c69d86e51c112c14e92f4f60eec0",
+  "source",
+  "tools/graphics/dual_wfd/gpuhighpri2-dual"
+ ],
+ "adapter/gpuhighpri3": [
+  "619622fe2f60c18934643c3692ec097ed8be0c161e78f55cb07df972cb9fef69",
+  "build",
+  "gpuhighpri3"
+ ],
+ "adapter/gr86-late-service-observer.sh": [
+  "4a8d9cbed2e37d7f94a96f5928311cddfd5be1698e1c57b8d956ae26d31ee8b0",
+  "source",
+  "tools/graphics/stock_boot_adapter/observe-stock-start.sh"
+ ],
+ "adapter/gr86-mid-spawn-probe": [
+  "a974a75380ca5b8156921bd39df13887f7ee3a54084dc8c9a4621ab8a1c25654",
+  "build",
+  "gr86-mid-spawn-probe"
+ ],
+ "adapter/gr86-native-vp0.sh": [
+  "bbf4733f4e75ae0f0b4148a8209dd48e2461c7a911c7640f96d9ce84a5a5d3c9",
+  "source",
+  "tools/graphics/stock_boot_adapter/native_names/gr86-native-vp0.sh"
+ ],
+ "adapter/gr86-router-pps-state-probe": [
+  "6b1208a7eedf64aad93ffd2ff3b5c607d5031be10a93621b18a2b172876459d1",
+  "build",
+  "gr86-router-pps-state-probe"
+ ],
+ "adapter/graphics-setup-vmvga.sh": [
+  "315c51abd5144579d99affa650fa38dac4735b537087f05cf218d805dd5da579",
+  "build",
+  "graphics-setup-vmvga.sh"
+ ],
+ "adapter/host-pps.sh": [
+  "3cd221fdc9f98ffd96d37ea0ee67a2d256c4973d4d7f9c597dc03661b841d47d",
+  "source",
+  "tools/graphics/stock_boot_adapter/host-pps.sh"
+ ],
+ "adapter/ifconfig": [
+  "665f945eeea4ee91a0ab2eb06d35a8cf7d67a9e27c76c45349c05ccaefe8ccfb",
+  "source",
+  "tools/graphics/stock_boot_adapter/native_names/ifconfig"
+ ],
+ "adapter/io-pkt-v6-hc": [
+  "9323bb2628bb4b073468d6518abc81a1fc622ba3f15ed2c57b9afa48d3731f4a",
+  "source",
+  "tools/graphics/stock_boot_adapter/native_names/io-pkt-v6-hc"
+ ],
+ "adapter/lean-bus": [
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "ifs",
+  "hv",
+  21612,
+  0
+ ],
+ "adapter/libgr86-bus-wait.so": [
+  "a372a3abc87a6591d4ca37fcbeb1311ff5b3f34f5aeb6fdd1c8f35bebd4da752",
+  "build",
+  "libgr86-bus-wait.so"
+ ],
+ "adapter/libgr86-busproxy-socket-probe.so": [
+  "1f326bed46f1dfe4b1a4661c9257d99caff40eb0859365abfea95a8f94b4df17",
+  "build",
+  "libgr86-busproxy-socket-probe.so"
+ ],
+ "adapter/libgr86-canmid-observe.so": [
+  "6eeb39ba73f979fe8b63d33847f7b00f0c70a2ea3591e89c7d656e171a8d55a3",
+  "build",
+  "libgr86-canmid-observe.so"
+ ],
+ "adapter/libgr86-cid-panel.so": [
+  "fa7e451e76da250201a75f118a05e0519263edd76c062bae8cbb9a6393104953",
+  "build",
+  "libgr86-cid-panel.so"
+ ],
+ "adapter/libgr86-mid-early-egl-trace.so": [
+  "b580333046765e6a9d7c9609126f84bfdf491f2aa350247d671346b978cdfc34",
+  "build",
+  "libgr86-mid-early-egl-trace.so"
+ ],
+ "adapter/libgr86-pbm-delivery.so": [
+  "92515a31f7a151ba4658ccc18ebe87581c474c58394264582b6aa9b1ac301811",
+  "build",
+  "libgr86-pbm-delivery.so"
+ ],
+ "adapter/libgr86-sc-observe.so": [
+  "407c967eb236d232d51deaa3f36bccc7502dbb53e2c08952587f64aeb6548aa8",
+  "build",
+  "libgr86-sc-observe.so"
+ ],
+ "adapter/libgr86-stc-observe.so": [
+  "0bedd0734d764117e2519c7be5fde30b15c4b93033df1fe51c88e13202dd3a84",
+  "build",
+  "libgr86-stc-observe.so"
+ ],
+ "adapter/libgr86-windowrouter-spawn-probe.so": [
+  "22cbe51f0fc60cc8a4f08cffefb44f3ea2fbec7bd0458b86e5a12012fd5f4cf0",
+  "build",
+  "libgr86-windowrouter-spawn-probe.so"
+ ],
+ "adapter/observe-bus": [
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "ifs",
+  "hv",
+  21612,
+  0
+ ],
+ "adapter/psm": [
+  "e0863795da0efeae65a38905f6ea0a0f0b818dd6d5f700c96c1c6165891ee1d1",
+  "source",
+  "tools/graphics/stock_boot_adapter/psm"
+ ],
+ "adapter/psm-board/libPSM_Manifest.so.1": [
+  "59e5f1cbdee47bd76d2894c1598c563255a07c39418e787cd04c901f4864a995",
+  "build",
+  "libPSM_Manifest.so.1"
+ ],
+ "adapter/slay": [
+  "58682b0ad80dd7c275826307df58a3ed45a82556b36d97e4d5cc299370da492d",
+  "source",
+  "tools/graphics/stock_boot_adapter/slay-pipe-cpus.sh"
+ ],
+ "adapter/slm": [
+  "8ce08fba1558d9fedc235ec7a78a353ca7b1ab40d6078b0bd32ce1c1a7d3babb",
+  "source",
+  "tools/graphics/stock_boot_adapter/slm-verbose.sh"
+ ],
+ "adapter/slmctl": [
+  "88ccae2ad957bc11988537b795d383e860ff73087240440c19a923201e80418b",
+  "sdk",
+  "bin/slmctl"
+ ],
+ "adapter/stc": [
+  "ea80621ea369f529ae7b6fa1d37df7f50ee1ea950805580942515f178856a431",
+  "source",
+  "tools/graphics/stock_boot_adapter/native_names/launch-stock.sh"
+ ],
+ "adapter/windowrouter": [
+  "ea80621ea369f529ae7b6fa1d37df7f50ee1ea950805580942515f178856a431",
+  "source",
+  "tools/graphics/stock_boot_adapter/native_names/launch-stock.sh"
+ ],
+ "audio/deva-ctrl-audiopci.so": [
+  "97038cde2bbb0f66c475993ff7d52d45f7010565edb66482d8afe9080103c1f0",
+  "sdk",
+  "lib/dll/deva-ctrl-audiopci.so"
+ ],
+ "audio/deva-ctrl-intel_hda.so": [
+  "f5b33e522e43305d3ed0d97f6d60cb70391586cc4a1e9bf1bd2d8769a26e0e64",
+  "sdk",
+  "lib/dll/deva-ctrl-intel_hda.so"
+ ],
+ "audio/deva-mixer-ak4531.so": [
+  "aac759290396aa547dfb1225c772a0a14c9232b4c98d645c0cf3691ea97d8c92",
+  "sdk",
+  "lib/dll/deva-mixer-ak4531.so"
+ ],
+ "audio/deva-mixer-hda.so": [
+  "1a26d9678ce5d4383987f9f9642de45a61c31dd69e4231bb1832bfe44103cfe7",
+  "sdk",
+  "lib/dll/deva-mixer-hda.so"
+ ],
+ "audio/es1370.cfg": [
+  "231066f8f4ddc6da80ab55e53e25c2b439c752851fbf155c1dd58a61e63ef215",
+  "source",
+  "tools/graphics/stock_boot_adapter/es1370.cfg"
+ ],
+ "audio/hda.cfg": [
+  "fd9c13682f29be0b1ed30fe8dcdc4c0f1afde0ce6d8c723493107efb9c4bf152",
+  "source",
+  "tools/graphics/stock_boot_adapter/hda.cfg"
+ ],
+ "audio/io-audio": [
+  "dd56ba66bc3084a31265a27914d367f86da055dafc8c230dc7ead5866261d50d",
+  "source",
+  "tools/graphics/stock_boot_adapter/io-audio-es1370"
+ ],
+ "base/etc/dlt-guest.conf": [
+  "cf78d064e45002bd1736c1a4ad23e977549960e75d7ede9184042270de9ae6b3",
+  "build",
+  "dlt-guest.conf"
+ ],
+ "base/etc/dlt_message_filter.conf": [
+  "80f0551fe93f49fed436fafcf4b9d64aadfac78ed46b51325876fa4f1f4fd284",
+  "ifs",
+  "3",
+  1403104,
+  1397
+ ],
+ "base/usr/bin/dlt-daemon": [
+  "4d354eb75f1fc8c79dc4c93de8f0543c9f16ebd0950d223a1e79b482f098010d",
+  "ifs",
+  "3",
+  13549308,
+  231268
+ ],
+ "base/usr/bin/stc": [
+  "f34b9fcca705ab6303e42befca8e778e0ebe34c6f517d578d26b49b24b7516d2",
+  "ifs",
+  "3",
+  16350972,
+  182712
+ ],
+ "base/usr/lib/libAirconServicesvcontainer.so": [
+  "664269800ec7049522323a4c26ab1f7955344db3450c57cacf0ecf721cfc410e",
+  "ifs",
+  "3",
+  21217020,
+  2039920
+ ],
+ "base/usr/lib/libAndroidAutoServicesvcontainer.so": [
+  "eee3c4e8c6894dbfcbf8dc4017e32c7b7fcff9f7240e13c29c092bc23719a8f2",
+  "ifs",
+  "3",
+  23260924,
+  1110128
+ ],
+ "base/usr/lib/libAnimationManagersvcontainer.so": [
+  "ce7243bbd061a76005d53ab041978c609057549f90bbef334a9e265b22ff8a22",
+  "ifs",
+  "3",
+  24375036,
+  188528
+ ],
+ "base/usr/lib/libAudioManagerRouting.so": [
+  "23cca6e35f088c3919bf865abdae8f74fbe2171544d3c3e1511770898d621317",
+  "ifs",
+  "3",
+  24567548,
+  192624
+ ],
+ "base/usr/lib/libAudioManagerRouting.so.1": [
+  "23cca6e35f088c3919bf865abdae8f74fbe2171544d3c3e1511770898d621317",
+  "ifs",
+  "3",
+  24567548,
+  192624
+ ],
+ "base/usr/lib/libAudioManagerUtilities.so": [
+  "73b73b2c6da4951c08be64ca2659a09ab99335946a0ac663c669b26201800c68",
+  "ifs",
+  "3",
+  24764156,
+  196752
+ ],
+ "base/usr/lib/libAudioManagerUtilities.so.1": [
+  "73b73b2c6da4951c08be64ca2659a09ab99335946a0ac663c669b26201800c68",
+  "ifs",
+  "3",
+  24764156,
+  196752
+ ],
+ "base/usr/lib/libBTAudioSvcsvcontainer.so": [
+  "e251c4add541100e5279620def9d37f5241f1d92cdc889d174e6778c93f91c7c",
+  "ifs",
+  "3",
+  24964860,
+  987248
+ ],
+ "base/usr/lib/libBeepSvcsvcontainer.so": [
+  "a15797e0eed7f362d91ed6356bdedb47e73c506f1cc4d1bfb3ecac31655fca23",
+  "ifs",
+  "3",
+  25956092,
+  815216
+ ],
+ "base/usr/lib/libBluetoothAudioDeviceServicesvcontainer.so": [
+  "a69fc9859420b417634ba0af6132a5de7db67733f08768d99a6a67c188a1dca5",
+  "ifs",
+  "3",
+  26775292,
+  958576
+ ],
+ "base/usr/lib/libButton.so": [
+  "6c714c9bc9ef9632809351af704756273f12e4cde06a31f556309ecbda7e90b3",
+  "ifs",
+  "3",
+  27737852,
+  303216
+ ],
+ "base/usr/lib/libCameraServicesvcontainer.so": [
+  "16e966770442004861f9ed81a8189b2447a72db60ce0053d35d4a0c24a2a37d0",
+  "ifs",
+  "3",
+  28045052,
+  548976
+ ],
+ "base/usr/lib/libCapturingServicesvcontainer.so": [
+  "56527b550e43d29a3b7f9f23c93098d7e5fdc16de585cf8d1ab665ca397c6618",
+  "ifs",
+  "3",
+  28598012,
+  225392
+ ],
+ "base/usr/lib/libCarLifeApisvcontainer.so": [
+  "b7bda6539d0912c076509e10234e40ab48005e2d54cb63364469fee02433040e",
+  "ifs",
+  "3",
+  28827388,
+  475248
+ ],
+ "base/usr/lib/libCarPlayServicesvcontainer.so": [
+  "2f3748cee8735bcdc8c4e3df9839f7628865aa1881a1ed7e9e0112f822b46662",
+  "ifs",
+  "3",
+  29306620,
+  1212528
+ ],
+ "base/usr/lib/libClockSettingsvcontainer.so": [
+  "f4743f37e591513802c7ebe7c93b1f33e490be7f12b5b78a8805ed4fa0766859",
+  "ifs",
+  "3",
+  30523132,
+  819312
+ ],
+ "base/usr/lib/libConnectionServicesvcontainer.so": [
+  "c8bd9b0bb9384638da8a4b9e0b84cbdd654e4f65df1f1b7c7879170c7710f6d5",
+  "ifs",
+  "3",
+  31346428,
+  4010096
+ ],
+ "base/usr/lib/libDabSvcsvcontainer.so": [
+  "502c1136ac78aa7cc93697b68b514535b569dca048a8e0cb1a0d675c32f62c0b",
+  "ifs",
+  "3",
+  35360508,
+  1745008
+ ],
+ "base/usr/lib/libDeckSvcsvcontainer.so": [
+  "9cc99f39744d45910f7daf4e3f4009f67f64cb6d9475c8a45a81a4d10898b3f7",
+  "ifs",
+  "3",
+  37109500,
+  2719856
+ ],
+ "base/usr/lib/libDeviceService.so": [
+  "41e9dd682aaf8496cdf1c50845fd0008232b466cd2bb5f6470ae34ba6149cf91",
+  "ifs",
+  "3",
+  39833340,
+  118896
+ ],
+ "base/usr/lib/libDiagCoreServicesvcontainer.so": [
+  "a985017eba2d8d1421446bd1c1b6e236fb2173e46c8a9661cc75de841f98c756",
+  "ifs",
+  "3",
+  39956220,
+  1601648
+ ],
+ "base/usr/lib/libDirectorServicesvcontainer.so": [
+  "a4f27039c991721a8b8ba14c6c3cbaebe0082f629aa5cca67848ac8dd1b2d273",
+  "ifs",
+  "3",
+  41561852,
+  233584
+ ],
+ "base/usr/lib/libDrufDrowsSvcsvcontainer.so": [
+  "00c82bae8a6c4d1ce59b50c8d6acdd3b033b8d4afbf744e7a9ad8bdf438e50cf",
+  "ifs",
+  "3",
+  41799420,
+  237680
+ ],
+ "base/usr/lib/libDrufLASvcsvcontainer.so": [
+  "9ca67c62f8df2825168a7101a590918568b5a022828b719bc244494a7667d1ec",
+  "ifs",
+  "3",
+  42041084,
+  381040
+ ],
+ "base/usr/lib/libDrufRefreSvcsvcontainer.so": [
+  "b233d1446e58d32b9e81e1502a675673d226f2ee3697f3b56e44961cd757e48d",
+  "ifs",
+  "3",
+  42426108,
+  323696
+ ],
+ "base/usr/lib/libDtvSvcsvcontainer.so": [
+  "70ae70a64b2c9a13e0f17930885ce01831adca59989fd087576e0bf73e129530",
+  "ifs",
+  "3",
+  42753788,
+  2445424
+ ],
+ "base/usr/lib/libExtinSvcsvcontainer.so": [
+  "e0001cf054c514eae871887b9e3086a7fefe61cb23663fad956f20ed8f0d50fa",
+  "ifs",
+  "3",
+  45203196,
+  368752
+ ],
+ "base/usr/lib/libIpodSvcsvcontainer.so": [
+  "016302a26fab19d859017cabda07947a40c72128272db5b31c160056ae00c4f3",
+  "ifs",
+  "3",
+  45575932,
+  1486960
+ ],
+ "base/usr/lib/libLayoutControlServicesvcontainer.so": [
+  "b5ff6792d2ad6c06bf5b0ac65b5e7f5069d8ef746a116d1b1a354b294345ebb1",
+  "ifs",
+  "3",
+  47066876,
+  176240
+ ],
+ "base/usr/lib/libMessageServicesvcontainer.so": [
+  "9260e5f311003d3e01e7aa6cd56adf39eaf9a02dc4bee656c1b84d120acb5150",
+  "ifs",
+  "3",
+  47247100,
+  2707568
+ ],
+ "base/usr/lib/libMeterAppSvcsvcontainer.so": [
+  "c2ede0a43c384da483f1d33f0fc76ba0775c8606a4936db65f956872c3114a94",
+  "ifs",
+  "3",
+  49958652,
+  708720
+ ],
+ "base/usr/lib/libMirrorServicesvcontainer.so": [
+  "4c58caae704eb2ed83979107136b0cd905b907b523f40242cf82ff3a2889500a",
+  "ifs",
+  "3",
+  50671356,
+  200816
+ ],
+ "base/usr/lib/libModeMediatorServicesvcontainer.so": [
+  "d4305e0d3ae4dd7c3c9dcb144cd8b553a6416edcf1e8a82e7609fd314695ca47",
+  "ifs",
+  "3",
+  50876156,
+  348272
+ ],
+ "base/usr/lib/libNaviServicesvcontainer.so": [
+  "c4fe524f270f04a5883a9ea05117a90369e5c544ed3855f29a78f1c67fb0cc64",
+  "ifs",
+  "3",
+  51228412,
+  5218416
+ ],
+ "base/usr/lib/libPBM_Manifest.so": [
+  "75e01a0fee935497427d3194a3566d9615b90dd7d5bfa51c38153bf3bedcf859",
+  "ifs",
+  "3",
+  56450812,
+  12568
+ ],
+ "base/usr/lib/libPBM_Manifest.so.1": [
+  "75e01a0fee935497427d3194a3566d9615b90dd7d5bfa51c38153bf3bedcf859",
+  "ifs",
+  "3",
+  56450812,
+  12568
+ ],
+ "base/usr/lib/libPRCMConfig.so": [
+  "36c8bf6c073e2e800c547e872eb8a63fc80b3f7bba0a1bf297609ea6e23f1d71",
+  "ifs",
+  "3",
+  56467196,
+  69744
+ ],
+ "base/usr/lib/libPRCMRecovery.so": [
+  "df1c3ae7844bc28be73e8c611aff916871a6e721b6471fe4ed79ebdfd3533960",
+  "ifs",
+  "3",
+  56540924,
+  36968
+ ],
+ "base/usr/lib/libPRCMRecovery.so.1": [
+  "df1c3ae7844bc28be73e8c611aff916871a6e721b6471fe4ed79ebdfd3533960",
+  "ifs",
+  "3",
+  56540924,
+  36968
+ ],
+ "base/usr/lib/libPSM_Manifest.so": [
+  "5b60c1d651d921a08f02c6a6726f9453cb2cf58ff894984ad3cfe1f17d1db099",
+  "ifs",
+  "3",
+  56581884,
+  73832
+ ],
+ "base/usr/lib/libPSM_Manifest.so.1": [
+  "5b60c1d651d921a08f02c6a6726f9453cb2cf58ff894984ad3cfe1f17d1db099",
+  "ifs",
+  "3",
+  56581884,
+  73832
+ ],
+ "base/usr/lib/libPersonalizeQNXsvcontainer.so": [
+  "775691a967e4f754401d4ae760be181e4b357c800c3d28621240538294ddfb08",
+  "ifs",
+  "3",
+  56659708,
+  176240
+ ],
+ "base/usr/lib/libPopupServicesvcontainer.so": [
+  "58160dc880b51294ceb38221af3520da95232178824ec1e3b4104c6936b6111e",
+  "ifs",
+  "3",
+  56839932,
+  217200
+ ],
+ "base/usr/lib/libQMVUPServicesvcontainer.so": [
+  "5e5be60d4999626f994aec2fce93c5a77443b1aec6334530137b38a895c9e4f0",
+  "ifs",
+  "3",
+  57061116,
+  327792
+ ],
+ "base/usr/lib/libRouterApplicationServicesvcontainer.so": [
+  "2f229959050750a5a3063cb8c0598a8123d389d0920bb1f451157d42239aba6f",
+  "ifs",
+  "3",
+  57392892,
+  188528
+ ],
+ "base/usr/lib/libRouterControllerServicesvcontainer.so": [
+  "4cb9cfd78cc65d0f4455dfd2bf0a5dc65cc9a0f657ae3c065a8d1b79493d74a6",
+  "ifs",
+  "3",
+  57585404,
+  127088
+ ],
+ "base/usr/lib/libRoutingAdapterAmpsvcontainer.so": [
+  "f4758cc6216fc4876c7e6ebc46cb968c1fb777111f00ca2e065348bdd24b429e",
+  "ifs",
+  "3",
+  57716476,
+  258160
+ ],
+ "base/usr/lib/libSVGVideo.so": [
+  "1e4e42fb41ca2abd52107754675f6f84a1d4c24bc7dd07ee9151bd9951f8df1d",
+  "ifs",
+  "3",
+  57978620,
+  291080
+ ],
+ "base/usr/lib/libSdarsSvcsvcontainer.so": [
+  "279ccee90459e1e7fbfab4735c9d1d34cb26f8dcbfb6e2bb60fec1e21a1e3f13",
+  "ifs",
+  "3",
+  58273532,
+  4030576
+ ],
+ "base/usr/lib/libSmartphoneServicesvcontainer.so": [
+  "8c858ab03c84efc1f4b57574b8a15d8d94ae06c627d64d51b935d2775f87ea43",
+  "ifs",
+  "3",
+  62308092,
+  241776
+ ],
+ "base/usr/lib/libSolidMVSvcsvcontainer.so": [
+  "5a36369541094706d9f5ec5b795b66ddc292a0bf2580cf30e9f2f91c2abc6211",
+  "ifs",
+  "3",
+  62553852,
+  1437808
+ ],
+ "base/usr/lib/libStarlinksvcontainer.so": [
+  "1942d709b3c2e6ad1edb0f43b61a4647377fa320f2a930240415d9818a011d38",
+  "ifs",
+  "3",
+  63995644,
+  938096
+ ],
+ "base/usr/lib/libSystemInformationsvcontainer.so": [
+  "c0d5be45eb1de9d4567f7e1e96955f63489584dc858f6176fe742008dfadfb33",
+  "ifs",
+  "3",
+  64937724,
+  2125936
+ ],
+ "base/usr/lib/libSystemSettingServicesvcontainer.so": [
+  "dc984fc26ff48eab46d8b6336ecd836f77c0ed7da4c73e2930cb43026464ce05",
+  "ifs",
+  "3",
+  67067644,
+  708720
+ ],
+ "base/usr/lib/libTelApplicationLauncherServicesvcontainer.so": [
+  "e3e9aa7ed6ff0919c88a9f28977d3a6fe179dd421b706433bd58e81ab10df8c0",
+  "ifs",
+  "3",
+  67780348,
+  356464
+ ],
+ "base/usr/lib/libTelematicsUtilitysvcontainer.so": [
+  "121254c045c13ecbaffab8407dafe6ba03ea12ca0804a8ebdaf9dd0feac65e4b",
+  "ifs",
+  "3",
+  68140796,
+  122992
+ ],
+ "base/usr/lib/libTelephoneServicesvcontainer.so": [
+  "fa17443db2cbc65dfffc226de46c4483db0860edcc010dc95b0b4e5594e75063",
+  "ifs",
+  "3",
+  68267772,
+  4776048
+ ],
+ "base/usr/lib/libUsRadioSvcsvcontainer.so": [
+  "d9de0b9015fa7f68f3d60f0af3e0608cce4d78592b0fe4cf2495cbdd47437baf",
+  "ifs",
+  "3",
+  73047804,
+  2977904
+ ],
+ "base/usr/lib/libVehicleCustomizationsvcontainer.so": [
+  "475a08190f118d2730dfcc54ff5d64dcb1cb68deed784f95e4f9b52090477c3c",
+  "ifs",
+  "3",
+  76029692,
+  4259952
+ ],
+ "base/usr/lib/libVehicleInformationServicesvcontainer.so": [
+  "12f658ae823419d5cde0c6423aba26d4bfb7919b9ecd111b4f42fd1c427f5600",
+  "ifs",
+  "3",
+  80293628,
+  553072
+ ],
+ "base/usr/lib/libVehicleParametersvcontainer.so": [
+  "37b5fb96c743043dae90e8d8dee65b11e9980cfb893c9c39e7aa23c6029191e9",
+  "ifs",
+  "3",
+  80850684,
+  450672
+ ],
+ "base/usr/lib/libVoiceRecognitionHmisvcontainer.so": [
+  "0a7e5b58433db41fb6b089c6bfbbdde5101f44073a96e58491eaa18c65b86aa3",
+  "ifs",
+  "3",
+  81305340,
+  921712
+ ],
+ "base/usr/lib/libVoiceRecognitionsvcontainer.so": [
+  "eaa49198e31050af2de246867175fa8490f39a6eb0f513595c71602dc8a3270c",
+  "ifs",
+  "3",
+  82231036,
+  1532016
+ ],
+ "base/usr/lib/libVolumeDispsvcontainer.so": [
+  "b811d1c00b1e51e8f6f7625a75a7279f647fb7372ef2bf21dccec97876657eae",
+  "ifs",
+  "3",
+  83767036,
+  237680
+ ],
+ "base/usr/lib/libVolumeManagementsvcontainer.so": [
+  "cbf6b49b57904dec02d78c901bd17b6e8f767a6c4e693a3e875b3f86e94218f9",
+  "ifs",
+  "3",
+  84008700,
+  1142896
+ ],
+ "base/usr/lib/libWeLinkApisvcontainer.so": [
+  "98393e5946734244d7ec2b321895e1f8d4156e053ff5efc1cc2feb81842bb1c2",
+  "ifs",
+  "3",
+  85155580,
+  581744
+ ],
+ "base/usr/lib/libWifiHotspotServicesvcontainer.so": [
+  "24b544e94985b90017bc5ea1658999711f1b43bd88bf1a31208838603be63c4f",
+  "ifs",
+  "3",
+  85741308,
+  430192
+ ],
+ "base/usr/lib/libadv7280m-capture-decoder.so": [
+  "3a784ec2285c37f12207c771103b14ae1c6cb64f03270fd06d3efbc2a6b83120",
+  "ifs",
+  "3",
+  86175484,
+  37424
+ ],
+ "base/usr/lib/libadv7280m-capture-decoder.so.1": [
+  "3a784ec2285c37f12207c771103b14ae1c6cb64f03270fd06d3efbc2a6b83120",
+  "ifs",
+  "3",
+  86175484,
+  37424
+ ],
+ "base/usr/lib/libboost_system.so": [
+  "94e75cfb766531b29ad5dee1a49e63e36e36203dc71a32d6e7bf8fce95adc882",
+  "ifs",
+  "3",
+  86216444,
+  41064
+ ],
+ "base/usr/lib/libboost_system.so.1.65.1": [
+  "6aa5d6b2fc9edacbe3d202f854d24d3786dd6222b494926d59f3ba3fcd95c823",
+  "ifs",
+  "3",
+  86261500,
+  41064
+ ],
+ "base/usr/lib/libcam_if.so": [
+  "455e6a0166f1d0fd21b48a3c068106526ae63f02609d7e728064e9ea19cc25ef",
+  "ifs",
+  "3",
+  86306556,
+  17016
+ ],
+ "base/usr/lib/libcapture-board-apollo-lake-fhi.so": [
+  "ecbe9093d38185d2804717b539bfdb7c2b2857e84a9972d04db86e362316a792",
+  "ifs",
+  "3",
+  86327036,
+  37373
+ ],
+ "base/usr/lib/libcapture-board-apollo-lake-fhi.so.1": [
+  "ecbe9093d38185d2804717b539bfdb7c2b2857e84a9972d04db86e362316a792",
+  "ifs",
+  "3",
+  86327036,
+  37373
+ ],
+ "base/usr/lib/libcapture-videosource-GmslDeserializer.so": [
+  "fc597d6177fcf3902e165d5dcdf07d61de943d9c8aea2e47de7129f4620eb498",
+  "ifs",
+  "3",
+  86367996,
+  33328
+ ],
+ "base/usr/lib/libcapture-videosource-GmslDeserializer.so.1": [
+  "fc597d6177fcf3902e165d5dcdf07d61de943d9c8aea2e47de7129f4620eb498",
+  "ifs",
+  "3",
+  86367996,
+  33328
+ ],
+ "base/usr/lib/libcapture.so": [
+  "ecbe9093d38185d2804717b539bfdb7c2b2857e84a9972d04db86e362316a792",
+  "ifs",
+  "3",
+  86327036,
+  37373
+ ],
+ "base/usr/lib/libcapture.so.1": [
+  "ecbe9093d38185d2804717b539bfdb7c2b2857e84a9972d04db86e362316a792",
+  "ifs",
+  "3",
+  86327036,
+  37373
+ ],
+ "base/usr/lib/libcidlog.so": [
+  "46694a551af00cd5ae969224bff82d9d3ce56796e7925945f891594ea148708c",
+  "ifs",
+  "3",
+  86404860,
+  12384
+ ],
+ "base/usr/lib/libdcmmute.so": [
+  "3394656cf63d0ade1ea53efc5ec4339abaa33ef35d37441767264ee38309a901",
+  "ifs",
+  "3",
+  86421244,
+  16456
+ ],
+ "base/usr/lib/libdcmmute.so.1": [
+  "3394656cf63d0ade1ea53efc5ec4339abaa33ef35d37441767264ee38309a901",
+  "ifs",
+  "3",
+  86421244,
+  16456
+ ],
+ "base/usr/lib/libdfw.so": [
+  "855aa3c9be2140e544f46f0067824b4e60a56237350dbee0205caadfb3b029ad",
+  "ifs",
+  "3",
+  86441724,
+  28736
+ ],
+ "base/usr/lib/libdispcan.so": [
+  "aef0b65c788bbc0380611923ae9084743db9ecee8cf328a1048cf1157eda97dc",
+  "ifs",
+  "3",
+  86474492,
+  24640
+ ],
+ "base/usr/lib/libdispdiagcan.so": [
+  "a2c69625427ed772ad496c2ac0bf7bae4bee40c0917dd4010cd80ae0aeeae9c0",
+  "ifs",
+  "3",
+  86503164,
+  16488
+ ],
+ "base/usr/lib/libdispmet.so": [
+  "fd0c032ab28764b6f4efe88a6d33e7df25703a06ee93ddec89f16c317afc0d4e",
+  "ifs",
+  "3",
+  86523644,
+  24640
+ ],
+ "base/usr/lib/libdruf_common.so": [
+  "5daaac1d9fd7816ac32daf103d0250e52b4a389ffdce8a647b9c33a5542d09e8",
+  "ifs",
+  "3",
+  86552316,
+  12352
+ ],
+ "base/usr/lib/libdruf_mdest.so": [
+  "cd7532b9215ee2895c6a7e269c8db8c336dfc98952234729d9c1d034cfb95071",
+  "ifs",
+  "3",
+  86568700,
+  16448
+ ],
+ "base/usr/lib/libev.so": [
+  "027dcf18efc9e7d9fc29bb4637ebec1cfbc74be553e49bc643272b42b2c7ed46",
+  "ifs",
+  "3",
+  40700,
+  32832
+ ],
+ "base/usr/lib/libhdcplib.so": [
+  "3cc6fb05f34c4c64ea8230742109588fe615b66fb221fa7ea3d6eab2aba0fc40",
+  "ifs",
+  "3",
+  86589180,
+  20545
+ ],
+ "base/usr/lib/libhdcplib.so.1": [
+  "3cc6fb05f34c4c64ea8230742109588fe615b66fb221fa7ea3d6eab2aba0fc40",
+  "ifs",
+  "3",
+  86589180,
+  20545
+ ],
+ "base/usr/lib/libmdp_emmc.so": [
+  "5bea798392aef7bfd570a26bf170d77c5d002f4bdc9f05ff048cb4e053f82c0d",
+  "ifs",
+  "3",
+  86613756,
+  36928
+ ],
+ "base/usr/lib/libpiiclient.so": [
+  "e82b575257773d7324e32886e17867a02d2e059dfe702e6911ea936471c34bc4",
+  "ifs",
+  "3",
+  86654716,
+  8256
+ ],
+ "base/usr/lib/libpsm.so": [
+  "9cf266b3f7bd5e2dfe0cf46370518f358ca4020383794f3355c20e29705d7a21",
+  "ifs",
+  "3",
+  86667004,
+  65648
+ ],
+ "base/usr/lib/libpsm.so.1": [
+  "9cf266b3f7bd5e2dfe0cf46370518f358ca4020383794f3355c20e29705d7a21",
+  "ifs",
+  "3",
+  86667004,
+  65648
+ ],
+ "base/usr/lib/libreceiver.so": [
+  "75a72f78b25c3064215febc7502d6934290d6ba49f016bb0244860d31727f1fa",
+  "ifs",
+  "3",
+  77564,
+  188872
+ ],
+ "base/usr/lib/libsinf.so": [
+  "6759ce77c53d5a79ec5bfd864bbb2f9c53ca18a8cd3001add078f9f515b02962",
+  "ifs",
+  "3",
+  86736636,
+  41032
+ ],
+ "base/usr/lib/libstc_if.so": [
+  "69fc4d080713490ff2daba0f009da4ace01d40cd943de4f5ccd878509f122f98",
+  "ifs",
+  "3",
+  86781692,
+  12368
+ ],
+ "base/usr/lib/libtmm.so": [
+  "eccd7028d7e5bc5d85eced8ff21e71e2d81568a0864712a7b33c6c212e09c0f7",
+  "ifs",
+  "3",
+  86798076,
+  139384
+ ],
+ "base/usr/lib/libwaltham.so": [
+  "a855fe3f200dcd26aaf8dcc8cf0e9aa758e49dd26ab655bf5f16fd7c2a38c7a8",
+  "ifs",
+  "3",
+  270076,
+  131136
+ ],
+ "base/usr/lib/libwaltham.so.0": [
+  "a855fe3f200dcd26aaf8dcc8cf0e9aa758e49dd26ab655bf5f16fd7c2a38c7a8",
+  "ifs",
+  "3",
+  270076,
+  131136
+ ],
+ "early/usr/lib/libFactoryDataResetsvcontainer.so": [
+  "46825fbea128440d205ebc39988dbc201491131fc9097fc2a4d4fec411330552",
+  "ifs",
+  "31",
+  49307388,
+  295024
+ ],
+ "early/usr/lib/libPDMDBackup.so": [
+  "116d105ebb50d3184ec6e8f256959c7a6aa3af5296bd69015d61416cece1e3e4",
+  "ifs",
+  "31",
+  49606396,
+  73840
+ ],
+ "early/usr/lib/libPDMDConfig.so": [
+  "335f5bb77d1b40ba5d389770280f4d670a972222a99ed52ca54b9becab8cc640",
+  "ifs",
+  "31",
+  49684220,
+  61552
+ ],
+ "early/usr/lib/libPersonalizeServicesvcontainer.so": [
+  "e6a28217324ed0c1a71e3fd6338daa74957cd0a92868c393123401f153f3be70",
+  "ifs",
+  "31",
+  49749756,
+  626800
+ ],
+ "early/usr/lib/libWelcomeController.so": [
+  "aece1d0fd2acbdd453b885ff0c242b17d05f21eb19f2bfc708beb6a6cc85757b",
+  "ifs",
+  "31",
+  50380540,
+  12352
+ ],
+ "early/usr/lib/libabsLayer.so": [
+  "f9134d3ce505f4c6c6e25191385616207a9a4355de2d4dd249f974d5cf6d8156",
+  "ifs",
+  "31",
+  50396924,
+  12868
+ ],
+ "early/usr/lib/libabsLayer.so.1": [
+  "f9134d3ce505f4c6c6e25191385616207a9a4355de2d4dd249f974d5cf6d8156",
+  "ifs",
+  "31",
+  50396924,
+  12868
+ ],
+ "early/usr/lib/libcanrcv.so": [
+  "3f396dda837df00f607a19a88ec9d0351eb111741a735f1f34d8d33cb29b9c6e",
+  "ifs",
+  "31",
+  50413308,
+  72024
+ ],
+ "early/usr/lib/libdlt.so": [
+  "7d67efc7f4c9be1d8891982ed61cd0dd808cfb2b2eb6feda3aedb0cb1abff79b",
+  "ifs",
+  "31",
+  50487036,
+  149224
+ ],
+ "early/usr/lib/libdlt.so.2": [
+  "7d67efc7f4c9be1d8891982ed61cd0dd808cfb2b2eb6feda3aedb0cb1abff79b",
+  "ifs",
+  "31",
+  50487036,
+  149224
+ ],
+ "early/usr/lib/libdlt.so.2.16.0": [
+  "7d67efc7f4c9be1d8891982ed61cd0dd808cfb2b2eb6feda3aedb0cb1abff79b",
+  "ifs",
+  "31",
+  50487036,
+  149224
+ ],
+ "early/usr/lib/libdscm.so": [
+  "c9074062bc8f6f5f3a2d231b4a29c94274cb2e86e5aa36748075e23ca19f803b",
+  "ifs",
+  "31",
+  50638588,
+  36936
+ ],
+ "early/usr/lib/libdu_opn.so": [
+  "0ed2b8f3fe2eb4e2ab7bd43d231cd695c790c51d41c905a4281364dc04f6c1fa",
+  "ifs",
+  "31",
+  50679548,
+  16457
+ ],
+ "early/usr/lib/libexfmlib.so": [
+  "d45238c7a935cc0170bbc993644758fcf303db182e167c09e1a28a0c8558f53d",
+  "ifs",
+  "31",
+  50700028,
+  118896
+ ],
+ "early/usr/lib/libexfmlib.so.1": [
+  "d45238c7a935cc0170bbc993644758fcf303db182e167c09e1a28a0c8558f53d",
+  "ifs",
+  "31",
+  50700028,
+  118896
+ ],
+ "early/usr/lib/libgvifTxLib.so": [
+  "fdfc9aaadb7708c8473143e3a76e033a7554d78a775ec3d95f96beca75de47cc",
+  "ifs",
+  "31",
+  50822908,
+  41091
+ ],
+ "early/usr/lib/libgvifTxLib.so.1": [
+  "fdfc9aaadb7708c8473143e3a76e033a7554d78a775ec3d95f96beca75de47cc",
+  "ifs",
+  "31",
+  50822908,
+  41091
+ ],
+ "early/usr/lib/libham.so": [
+  "c40256e51c152506d7ed9283f4e02185a255a6035a0c9a7bd8e05351252becf7",
+  "ifs",
+  "31",
+  50867964,
+  53809
+ ],
+ "early/usr/lib/libham.so.2": [
+  "c40256e51c152506d7ed9283f4e02185a255a6035a0c9a7bd8e05351252becf7",
+  "ifs",
+  "31",
+  50867964,
+  53809
+ ],
+ "early/usr/lib/libioc.so": [
+  "c956edbfd1545c35a74f53fcbc83569ebeed219298b283ccb7046ddbd3c09d7d",
+  "ifs",
+  "31",
+  50925308,
+  53320
+ ],
+ "early/usr/lib/libioc.so.1": [
+  "c956edbfd1545c35a74f53fcbc83569ebeed219298b283ccb7046ddbd3c09d7d",
+  "ifs",
+  "31",
+  50925308,
+  53320
+ ],
+ "early/usr/lib/libpdm.so": [
+  "7839c1d53555869b7695d1b3e4e2e319ba6516d117224de4b4bc40c6669efdd5",
+  "ifs",
+  "31",
+  50982652,
+  168080
+ ],
+ "early/usr/lib/libpps_object.so": [
+  "34d1e6ac451793ad4fd5bb408c5e08025619095489aa3b54e1ebb60cff13d02d",
+  "ifs",
+  "31",
+  51154684,
+  307336
+ ],
+ "early/usr/lib/libprcm.so": [
+  "ee6eb6f615c1eb7be4e20867498a4432cfe708d88260d642232a05ab1484816d",
+  "ifs",
+  "31",
+  51465980,
+  57448
+ ],
+ "early/usr/lib/libprcm_cpp.so": [
+  "59bfbe754f6f8817be6b5e33f40f7354733fcb9ebe53f9a041f38bb648b8a13c",
+  "ifs",
+  "31",
+  51527420,
+  98416
+ ],
+ "early/usr/lib/libservice_container.so": [
+  "fcb3ba5ed63670f9fdfb8f86cb48918fe19cbcaa5d7644510c40127f2814eea0",
+  "ifs",
+  "31",
+  51629820,
+  807104
+ ],
+ "early/usr/lib/libsids_if.so": [
+  "1a98d0075aab98bbec9f67f735bec9512ca65607264e95073313c0d8c3750b96",
+  "ifs",
+  "31",
+  52440828,
+  45388
+ ],
+ "early/usr/lib/libtmd.so": [
+  "75d242101f1d6327987b211e2ee8b17570f2007f6c13affeb5801f3fda0a3103",
+  "ifs",
+  "31",
+  52489980,
+  20560
+ ],
+ "early/usr/lib/libvsi.so": [
+  "619effc3b5fecd762bb18683bdc37b9abdc78363472c56c242b686daec73027a",
+  "ifs",
+  "31",
+  52514556,
+  29160
+ ],
+ "mount_ifs": [
+  "cc2208d7f3cada603dd92d1b6e127de14e988cc48441361ad7505b67b8738449",
+  "ifs",
+  "hv",
+  32328952,
+  29912
+ ],
+ "mount_qnxrootfs.sh": [
+  "6ac95d4a70455914d4eb2338a4ed15fb9be4f4154a3f8b6316c743a64af921f3",
+  "selector"
+ ],
+ "vmware/gpu_drv": [
+  "3a496eb382117a70c1cce2917e552a69265ab21dd10dd1274144d420d7052738",
+  "sdk",
+  "sbin/gpu_drv"
+ ],
+ "vmware/graphics-display2.conf": [
+  "b45ec61f3f2f8d716f81dd72ec6dfc2f532339101794c0832e600c3aed698461",
+  "build",
+  "graphics-display2.conf"
+ ],
+ "vmware/graphics-dual.conf": [
+  "f56108fe7c12bb7d13027886c08e50cb612d605d446406b092b4c6969d223b7e",
+  "source",
+  "tools/graphics/dual_wfd/graphics-dual.conf"
+ ],
+ "vmware/graphics-meter.conf": [
+  "e8f850c10217087674656e310f966bdef87afd794f5d0bfe1dd98527fcc8a8b9",
+  "build",
+  "graphics-meter.conf"
+ ],
+ "vmware/graphics.conf": [
+  "de3c95b822c978ac2c1ce6a2023b11f0cecd78a1799b85022376187a29fa729d",
+  "sdk",
+  "usr/lib/graphics/vmware/graphics.conf"
+ ],
+ "vmware/libHwEGL.so": [
+  "c6a2fdc32f7adcbe3f4ea18afdf76c65f93c97a23edabe57917ef224e11738bf",
+  "sdk",
+  "usr/lib/graphics/vmware/libHwEGL.so"
+ ],
+ "vmware/libHwGLESv1_CM.so": [
+  "8ba66f029828b92a51222f32fc37181358ce83cebd20c1d4fc4497ef60198c8e",
+  "sdk",
+  "usr/lib/graphics/vmware/libHwGLESv1_CM.so"
+ ],
+ "vmware/libHwGLESv2.so": [
+  "ce7e10b9c906d46b8aa5eccdb964c91d080465418f07838760e2f21f5e42ac82",
+  "sdk",
+  "usr/lib/graphics/vmware/libHwGLESv2.so"
+ ],
+ "vmware/libHwGPU.so": [
+  "35a4875078597fe3299166e875d18e4c83f46f0b6a062ae53457682ac8e5dfa5",
+  "sdk",
+  "usr/lib/graphics/vmware/libHwGPU.so"
+ ],
+ "vmware/libHwWFDvmware-meter.so": [
+  "0cbb552f129f964f9de738d7b5957f729b42e1fb5fef05f809716e5f134f3ee0",
+  "build",
+  "libHwWFDvmware-meter.so"
+ ],
+ "vmware/libHwWFDvmware.so": [
+  "cfb5f47b3cbfce506bc5841bf028512526ff4df33b200fc4e4d60b2c0891e8db",
+  "sdk",
+  "usr/lib/graphics/vmware/libHwWFDvmware.so"
+ ],
+ "vmware/libHwglapi.so": [
+  "b1c445896bd2e31e8f38ed51ed643a32c698b73b31be0024dd4bd5cab9159807",
+  "sdk",
+  "usr/lib/graphics/vmware/libHwglapi.so"
+ ],
+ "vmware/libdisputil.so.2": [
+  "d38b48ebeb1ae6b7f1a8809de48fd1b28f7d099813660c32bb260f6946d0780a",
+  "sdk",
+  "usr/lib/libdisputil.so.2"
+ ],
+ "vmware/libegl_gallium.so": [
+  "1c524368961d3a4d4a2c2c2b0e8b7302282570a535e19fef559ae2863125e2fe",
+  "sdk",
+  "usr/lib/graphics/vmware/libegl_gallium.so"
+ ],
+ "vmware/libgr86-meter-egl2-probe.so": [
+  "312b55737149497f89ed1782e0d5f0bc5a6cf751a8a61bf33796f8c779588655",
+  "build",
+  "libgr86-meter-egl2-probe.so"
+ ],
+ "vmware/libgr86_dual_wfd_screen_proxy.so": [
+  "f13e5c804d19f25d6f16a3ba1f69f37c99538fb59cdc6ba48ca9856a41dc5f8f",
+  "build",
+  "libgr86_dual_wfd_screen_proxy.so"
+ ],
+ "vmware/libmesa_texcompress.so": [
+  "4ef51acba429ed9cfc3f1e0b0539d14cd1574b3968af19ea07fe03724a9429f4",
+  "sdk",
+  "usr/lib/graphics/vmware/libmesa_texcompress.so"
+ ],
+ "vmware/libpipe_vmwgfx_drv.so": [
+  "637b3df5097a32f2742e998183f19e696e29f11bba3b749467824b7329c362e6",
+  "sdk",
+  "usr/lib/graphics/vmware/libpipe_vmwgfx_drv.so"
+ ],
+ "vmware/libst_HwGL.so": [
+  "39569d95a5ffc557ee4fb28baa7d472486958d0601df1440f0961ee248dc1bb6",
+  "sdk",
+  "usr/lib/graphics/vmware/libst_HwGL.so"
+ ],
+ "vmware/libvmwsvga.so": [
+  "804d4adf7ed0a6f945d4f3d02e23cc10701cbb6b3ec234c30ecc4cb4dc38549f",
+  "sdk",
+  "usr/lib/graphics/vmware/libvmwsvga.so"
+ ],
+ "vmware/qnx7-screeninfo": [
+  "7f148e8bdf902421ec3fb015abae4585f1a0eba69140c795655cbc6193e2c91b",
+  "sdk",
+  "bin/screeninfo"
+ ],
+ "vmware/qnx7-screenshot": [
+  "4c873b4084bcac2af45f9f0985210f647d26cca15d892b30a0c7820082c55974",
+  "sdk",
+  "usr/bin/screenshot"
+ ],
+ "vmware/qnx_screen_display_inventory": [
+  "0860d5b0cbbf5ee9c40a13018a35d380175f506f1631a2c007d2eda766279b52",
+  "build",
+  "qnx_screen_display_inventory"
+ ]
+}

@@ -1,0 +1,14 @@
+[Unit]
+Description=GR86 virtual Bluetooth device list observer
+After=iap2_service.service
+PartOf=iap2_service.service
+ConditionKernelCommandLine=|gr86.controller_fixture=1
+ConditionKernelCommandLine=|gr86.bench_compare=1
+
+[Service]
+Type=simple
+ExecStart=/bin/sh -c '/bin/systemctl show iap2_service.service -p MainPID --no-pager | /opt/gr86-emulator/gr86-iap-client 3>/dev/ttyS0'
+StandardOutput=null
+StandardError=null
+LimitCORE=0
+Restart=no

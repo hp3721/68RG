@@ -1,0 +1,20 @@
+#!/bin/sh
+# Emulator-only ES1370 hardware substitution for the exact A14 audio call.
+if test "$#" -eq 2 &&
+   test "$1" = '-c' &&
+   test "$2" = '/etc/system/config/audio/io-audio.conf'; then
+    audio_dir=/dev/shmem/loaderfat/audio
+    echo GR86_ES1370_ADAPTER_ENTER=1 >> /dev/shmem/platform/gr86_audio_adapter.log
+    if test ! -f "$audio_dir/deva-ctrl-audiopci.so" ||
+       test ! -f "$audio_dir/deva-mixer-ak4531.so" ||
+       test ! -f "$audio_dir/es1370.cfg"; then
+        echo GR86_ES1370_FILES_MISSING=1 >> /dev/shmem/platform/gr86_audio_adapter.log
+        exit 1
+    fi
+    echo GR86_ES1370_FILES_PRESENT=1 >> /dev/shmem/platform/gr86_audio_adapter.log
+    LD_LIBRARY_PATH="$audio_dir:/lib:/usr/lib:/lib/dll:/lib/dll/pci:/base/usr/lib"
+    export LD_LIBRARY_PATH
+    echo GR86_ES1370_STOCK_MANAGER_EXEC=1 >> /dev/shmem/platform/gr86_audio_adapter.log
+    exec /sbin/io-audio -c "$audio_dir/es1370.cfg"
+fi
+exec /sbin/io-audio "$@"

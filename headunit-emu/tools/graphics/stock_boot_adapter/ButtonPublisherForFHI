@@ -1,0 +1,17 @@
+#!/bin/sh
+# Private QEMU board, COM2 on IRQ3 is reserved for the virtual CID panel.
+# Do not touch the stock UARTMID, console or GPS devices.
+base=/usr/local/base/usr/bin
+adapter=/dev/shmem/loaderfat/adapter
+PATH="$base:/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/bin:/proc/boot"
+export PATH
+if test "$#" -eq 0 && test -r "$adapter/libgr86-cid-panel.so"; then
+    if ! test -e /dev/ser8; then
+        /sbin/devc-ser8250 -u8 -b115200 -E -F -S 2f8,3
+    fi
+    if test -e /dev/ser8; then
+        LD_PRELOAD="$adapter/libgr86-cid-panel.so"
+        export LD_PRELOAD
+    fi
+fi
+exec ButtonPublisherForFHI "$@"

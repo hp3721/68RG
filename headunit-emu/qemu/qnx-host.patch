@@ -1,0 +1,3868 @@
+diff --git a/hw/char/apl_idma.h b/hw/char/apl_idma.h
+new file mode 100644
+index 0000000..b6c01ba
+--- /dev/null
++++ b/hw/char/apl_idma.h
+@@ -0,0 +1,150 @@
++/*
++ * Idle 5abc LPSS/iDMA registers touched by the A14 hypervisor devc-serpci.
++ * BAR0 offsets, little-endian dwords. The only supported peer is the empty
++ * null backend. No descriptor fetches, RAM writes, completions or DMA IRQs.
++ */
++#ifndef GR86_APL_IDMA_H
++#define GR86_APL_IDMA_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++typedef struct AplIdma {
++    uint32_t remap[2];
++    uint32_t cfg;
++    uint32_t enable;
++    uint32_t mask[5];
++    uint32_t rx[8];  /* SAR, DAR, LLP, CTL, each low then high */
++    uint32_t tx[8];
++    uint32_t rx_cfg[2];
++    uint32_t tx_cfg[2];
++} AplIdma;
++
++typedef enum AplIdmaWrite {
++    APL_IDMA_UNKNOWN,
++    APL_IDMA_ACCEPTED,
++    APL_IDMA_TX_UNSUPPORTED,
++} AplIdmaWrite;
++
++static inline void apl_idma_reset(AplIdma *d)
++{
++    *d = (AplIdma){0};
++}
++
++static inline bool apl_idma_read(const AplIdma *d, uint64_t addr,
++                                 unsigned size, uint32_t *out)
++{
++    if (size != 4 || (addr & 3)) {
++        return false;
++    }
++    if (addr >= 0x800 && addr <= 0x81c) {
++        *out = d->rx[(addr - 0x800) / 4];
++    } else if (addr >= 0x858 && addr <= 0x874) {
++        *out = d->tx[(addr - 0x858) / 4];
++    } else if (addr >= 0xb10 && addr <= 0xb30 && !(addr & 7)) {
++        *out = d->mask[(addr - 0xb10) / 8];
++    } else if ((addr >= 0xac0 && addr <= 0xb08 && !(addr & 7)) ||
++               (addr >= 0xb38 && addr <= 0xb60 && !(addr & 7))) {
++        /* No pending raw, masked or aggregate interrupts. */
++        *out = 0;
++    } else {
++        switch (addr) {
++        case 0x240: case 0x244:
++            *out = d->remap[(addr - 0x240) / 4];
++            break;
++        case 0x840:
++            /* RX stop (0x41ac..0x41dd) waits for the empty FIFO bit. */
++            *out = d->rx_cfg[0] | 0x200;
++            break;
++        case 0x844:
++            *out = d->rx_cfg[1];
++            break;
++        case 0x898: case 0x89c:
++            *out = d->tx_cfg[(addr - 0x898) / 4];
++            break;
++        case 0xb98:
++            *out = d->cfg;
++            break;
++        case 0xba0:
++            *out = d->enable;
++            break;
++        case 0xbf8:
++            /* 0x3ffc checks bit 1 before calculating TX residue. */
++            *out = 0;
++            break;
++        default:
++            return false;
++        }
++    }
++    return true;
++}
++
++static inline AplIdmaWrite apl_idma_write(AplIdma *d, uint64_t addr,
++                                           unsigned size, uint64_t value)
++{
++    if (size != 4 || (addr & 3) || value > UINT32_MAX) {
++        return APL_IDMA_UNKNOWN;
++    }
++    if ((addr >= 0xb10 && addr <= 0xb30 && !(addr & 7)) || addr == 0xba0) {
++        /* High byte selects channels. Only those low bits may change. */
++        uint32_t select = value >> 8;
++        uint32_t *reg = addr == 0xba0 ? &d->enable : &d->mask[(addr - 0xb10) / 8];
++        if (!select || (value & ~0x303u) || (value & 3 & ~select)) {
++            return APL_IDMA_UNKNOWN;
++        }
++        if (addr == 0xba0 && (value & 2)) {
++            return APL_IDMA_TX_UNSUPPORTED;
++        }
++        if (addr == 0xba0 && (value & 1) && !d->cfg) {
++            return APL_IDMA_UNKNOWN;
++        }
++        *reg = (*reg & ~select) | (value & select);
++    } else if (addr >= 0x800 && addr <= 0x81c) {
++        d->rx[(addr - 0x800) / 4] = value;
++    } else if (addr >= 0x858 && addr <= 0x874) {
++        d->tx[(addr - 0x858) / 4] = value;
++    } else {
++        switch (addr) {
++        case 0x240: case 0x244:
++            d->remap[(addr - 0x240) / 4] = value;
++            break;
++        case 0x840:
++            if ((value & ~0x700u) != 3) {
++                return APL_IDMA_UNKNOWN;
++            }
++            d->rx_cfg[0] = value & ~0x200u;
++            break;
++        case 0x844: case 0x898: case 0x89c:
++            if (addr == 0x844 && value == 0x21) {
++                d->rx_cfg[1] = value;
++            } else if (addr == 0x898 && value == 3) {
++                d->tx_cfg[0] = value;
++            } else if (addr == 0x89c && value == 1) {
++                d->tx_cfg[1] = value;
++            } else {
++                return APL_IDMA_UNKNOWN;
++            }
++            break;
++        case 0xb38: case 0xb58:
++            if (value != 1 && value != 2) {
++                return APL_IDMA_UNKNOWN;
++            }
++            /* W1C transfer/error. No interrupt source can be pending. */
++            break;
++        case 0xb98:
++            if (value > 1) {
++                return APL_IDMA_UNKNOWN;
++            }
++            d->cfg = value;
++            if (!d->cfg) {
++                d->enable = 0;
++            }
++            break;
++        default:
++            return APL_IDMA_UNKNOWN;
++        }
++    }
++    return APL_IDMA_ACCEPTED;
++}
++
++#endif
+diff --git a/hw/char/apl_tx.h b/hw/char/apl_tx.h
+new file mode 100644
+index 0000000..e320651
+--- /dev/null
++++ b/hw/char/apl_tx.h
+@@ -0,0 +1,162 @@
++/*
++ * A14 host devc-serpci, channel 1, one direct block to a null UART.
++ * Keep the idle model authoritative for RX, remap and channel masks.
++ * Only register state and IRQ latches persist across transactions.
++ */
++#ifndef GR86_APL_TX_H
++#define GR86_APL_TX_H
++
++#include "apl_idma.h"
++
++typedef struct AplTx {
++    bool complete;
++    bool error;
++    bool serial_irq;
++} AplTx;
++
++typedef struct AplTxBus {
++    uint64_t bar;
++    bool master;
++    bool (*read_ram)(void *opaque, uint64_t addr, uint32_t size);
++    void *opaque;
++} AplTxBus;
++
++typedef enum AplTxResult {
++    APL_TX_UNKNOWN,
++    APL_TX_ACCEPTED,
++    APL_TX_COMPLETE,
++    APL_TX_BAD_CONFIG,
++    APL_TX_BAD_LENGTH,
++    APL_TX_BAD_ADDRESS,
++    APL_TX_NO_MASTER,
++    APL_TX_READ_FAULT,
++} AplTxResult;
++
++enum {
++    APL_TX_BIT = 2,
++    APL_TX_CTL = 0x112101,
++    APL_TX_MAX = 0x1ffff,
++    APL_TX_FIFO = 0x40,
++    APL_TX_BURST = 512,
++};
++
++static inline uint64_t apl_tx_pair(const uint32_t *pair)
++{
++    return pair[0] | ((uint64_t)pair[1] << 32);
++}
++
++static inline uint32_t apl_tx_summary(const AplIdma *d, const AplTx *tx)
++{
++    /* Summary bits describe interrupt classes, raw bits describe channels. */
++    return ((tx->complete && (d->mask[0] & APL_TX_BIT)) ? 1u : 0u) |
++           ((tx->error && (d->mask[4] & APL_TX_BIT)) ? 16u : 0u);
++}
++
++static inline bool apl_tx_irq(const AplIdma *d, const AplTx *tx)
++{
++    return tx->serial_irq || apl_tx_summary(d, tx);
++}
++
++static inline bool apl_tx_read(const AplIdma *d, const AplTx *tx,
++                               uint64_t addr, unsigned size, uint32_t *out)
++{
++    if (!apl_idma_read(d, addr, size, out)) {
++        return false;
++    }
++    switch (addr) {
++    case 0xac0:
++        *out = tx->complete ? APL_TX_BIT : 0;
++        break;
++    case 0xae0:
++        *out = tx->error ? APL_TX_BIT : 0;
++        break;
++    case 0xae8:
++        *out = tx->complete ? d->mask[0] & APL_TX_BIT : 0;
++        break;
++    case 0xb08:
++        *out = tx->error ? d->mask[4] & APL_TX_BIT : 0;
++        break;
++    case 0xb60:
++        *out = apl_tx_summary(d, tx);
++        break;
++    }
++    return true;
++}
++
++static inline AplTxResult apl_tx_consume(const AplIdma *d, const AplTxBus *bus)
++{
++    const uint64_t src = apl_tx_pair(&d->tx[0]);
++    const uint64_t dst = apl_tx_pair(&d->tx[2]);
++    const uint32_t count = d->tx[7];
++    uint32_t done = 0;
++
++    /* Driver 0x407c..0x40d3. No linked descriptors or arbitrary DMA target. */
++    if (!d->cfg || d->tx_cfg[0] != 3 || d->tx_cfg[1] != 1 ||
++        d->tx[6] != APL_TX_CTL || apl_tx_pair(&d->tx[4])) {
++        return APL_TX_BAD_CONFIG;
++    }
++    if (!count || count > APL_TX_MAX) {
++        return APL_TX_BAD_LENGTH;
++    }
++    if (bus->bar > UINT64_MAX - APL_TX_FIFO || (bus->bar & 0xfffu) ||
++        bus->bar != apl_tx_pair(d->remap) || dst != bus->bar + APL_TX_FIFO ||
++        src > UINT64_MAX - (count - 1u)) {
++        return APL_TX_BAD_ADDRESS;
++    }
++    if (!bus->master) {
++        return APL_TX_NO_MASTER;
++    }
++
++    /* Count is an actual byte count. Every call is bounded and read-only. */
++    while (done < count) {
++        uint32_t chunk = count - done;
++        if (chunk > APL_TX_BURST) {
++            chunk = APL_TX_BURST;
++        }
++        if (!bus->read_ram(bus->opaque, src + done, chunk)) {
++            return APL_TX_READ_FAULT;
++        }
++        done += chunk;
++    }
++    return APL_TX_COMPLETE;
++}
++
++static inline AplTxResult apl_tx_write(AplIdma *d, AplTx *tx, uint64_t addr,
++                                       unsigned size, uint64_t value,
++                                       const AplTxBus *bus)
++{
++    AplIdmaWrite idle = apl_idma_write(d, addr, size, value);
++
++    if (idle == APL_IDMA_UNKNOWN) {
++        return APL_TX_UNKNOWN;
++    }
++    if (idle == APL_IDMA_TX_UNSUPPORTED) {
++        AplTxResult result;
++
++        /* Only the stock single-channel write is implemented. */
++        if (value != 0x202 || !d->cfg || !bus || !bus->read_ram) {
++            return APL_TX_UNKNOWN;
++        }
++        result = apl_tx_consume(d, bus);
++        d->enable &= ~APL_TX_BIT; /* synchronous complete or abort, retain RX */
++        if (result == APL_TX_COMPLETE) {
++            tx->complete = true;
++        } else {
++            tx->error = true;
++        }
++        return result;
++    }
++
++    /* A mask write drops the line but must preserve raw events for the ISR. */
++    if (addr == 0xb38 && value == APL_TX_BIT) {
++        tx->complete = false;
++    } else if (addr == 0xb58 && value == APL_TX_BIT) {
++        tx->error = false;
++    } else if (addr == 0xb98 && !value) {
++        tx->complete = false;
++        tx->error = false;
++    }
++    return APL_TX_ACCEPTED;
++}
++
++#endif
+diff --git a/hw/char/intel-apl-uart-5abc.c b/hw/char/intel-apl-uart-5abc.c
+new file mode 100644
+index 0000000..3aa14f2
+--- /dev/null
++++ b/hw/char/intel-apl-uart-5abc.c
+@@ -0,0 +1,195 @@
++/*
++ * Emulator-only Apollo Lake Serial IO UART diagnostic, A14 8086:5abc.
++ *
++ * Keep the stock QNX devc-serpci driver and startup graph unchanged. This
++ * models only the hardware contract established by the A14 driver's BAR
++ * mapping and clock-write path, and Linux's bxt_uart_info register spacing.
++ * A14 host devc-serpci channel 1 single-block TX to a null sink.
++ * Empty RX. Unsupported MMIO still stops the diagnostic.
++ */
++#include "qemu/osdep.h"
++#include "qemu/module.h"
++#include "qapi/error.h"
++#include "hw/char/serial.h"
++#include "hw/core/irq.h"
++#include "hw/core/hw-error.h"
++#include "hw/pci/pci_device.h"
++#include "hw/core/qdev-properties.h"
++#include "migration/vmstate.h"
++#include "qom/object.h"
++#include "chardev/char.h"
++#include "qemu/error-report.h"
++#include "apl_tx.h"
++
++#define TYPE_INTEL_APL_UART_5ABC "intel-apl-uart-5abc"
++OBJECT_DECLARE_SIMPLE_TYPE(IntelAplUartState, INTEL_APL_UART_5ABC)
++
++struct IntelAplUartState {
++    PCIDevice parent_obj;
++    SerialState serial;
++    MemoryRegion bar0;
++    uint32_t lpss_clock;
++    AplIdma idma;
++    AplTx tx;
++    bool reported_complete;
++    bool reported_ack;
++    bool reported_error;
++};
++
++#include "tx_pci.inc"
++
++static uint64_t apl_uart_read(void *opaque, hwaddr addr, unsigned size)
++{
++    IntelAplUartState *s = opaque;
++
++    if (addr < 0x20 && !(addr & 3)) {
++        return serial_io_ops.read(&s->serial, addr >> 2, 1);
++    }
++    if (addr == 0x200 && size == 4) {
++        return s->lpss_clock;
++    }
++    {
++        uint32_t result;
++        if (apl_tx_read(&s->idma, &s->tx, addr, size, &result)) {
++            return result;
++        }
++    }
++    hw_error("%s: unmodeled read offset 0x%" HWADDR_PRIx " size %u",
++             TYPE_INTEL_APL_UART_5ABC, addr, size);
++}
++
++static void apl_uart_write(void *opaque, hwaddr addr, uint64_t value,
++                           unsigned size)
++{
++    IntelAplUartState *s = opaque;
++
++    if (addr < 0x20 && !(addr & 3)) {
++        serial_io_ops.write(&s->serial, addr >> 2, value & 0xff, 1);
++        return;
++    }
++    if (addr == 0x200 && size == 4) {
++        /* A14 devc-serpci at 0x7cbb and 0x7cc1 (hypervisor) writes this twice. */
++        s->lpss_clock = value;
++        return;
++    }
++    if (!apl_tx_pci_write(s, addr, size, value)) {
++        hw_error("%s: unmodeled write offset 0x%" HWADDR_PRIx " size %u",
++                 TYPE_INTEL_APL_UART_5ABC, addr, size);
++    }
++}
++
++static const MemoryRegionOps apl_uart_ops = {
++    .read = apl_uart_read,
++    .write = apl_uart_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 1,
++    .valid.max_access_size = 4,
++    .impl.min_access_size = 1,
++    .impl.max_access_size = 4,
++};
++
++static void apl_uart_reset(DeviceState *dev)
++{
++    IntelAplUartState *s = INTEL_APL_UART_5ABC(dev);
++    s->lpss_clock = 0;
++    apl_idma_reset(&s->idma);
++    s->tx = (AplTx){0};
++    apl_tx_refresh_irq(s);
++}
++
++static void apl_uart_realize(PCIDevice *dev, Error **errp)
++{
++    IntelAplUartState *s = INTEL_APL_UART_5ABC(dev);
++
++    Chardev *backend = qemu_chr_fe_get_driver(&s->serial.chr);
++
++    if (!backend || !object_dynamic_cast(OBJECT(backend), TYPE_CHARDEV_NULL)) {
++        error_setg(errp, "%s requires a null chardev", TYPE_INTEL_APL_UART_5ABC);
++        return;
++    }
++    dev->config[PCI_INTERRUPT_PIN] = 1;
++    s->serial.irq = qemu_allocate_irq(apl_tx_serial_irq, s, 0);
++    if (!qdev_realize(DEVICE(&s->serial), NULL, errp)) {
++        qemu_free_irq(s->serial.irq);
++        s->serial.irq = NULL;
++        return;
++    }
++    memory_region_init_io(&s->bar0, OBJECT(s), &apl_uart_ops, s,
++                          "intel-apl-uart-lpss", 0x1000);
++    pci_register_bar(dev, 0, PCI_BASE_ADDRESS_SPACE_MEMORY, &s->bar0);
++}
++
++static void apl_uart_exit(PCIDevice *dev)
++{
++    IntelAplUartState *s = INTEL_APL_UART_5ABC(dev);
++    qdev_unrealize(DEVICE(&s->serial));
++    pci_set_irq(dev, 0);
++    qemu_free_irq(s->serial.irq);
++}
++
++static const VMStateDescription vmstate_apl_uart = {
++    .name = TYPE_INTEL_APL_UART_5ABC,
++    .version_id = 3,
++    .minimum_version_id = 3,
++    .post_load = apl_tx_post_load,
++    .fields = (const VMStateField[]) {
++        VMSTATE_PCI_DEVICE(parent_obj, IntelAplUartState),
++        VMSTATE_STRUCT(serial, IntelAplUartState, 0,
++                       vmstate_serial, SerialState),
++        VMSTATE_UINT32(lpss_clock, IntelAplUartState),
++        VMSTATE_UINT32_ARRAY(idma.remap, IntelAplUartState, 2),
++        VMSTATE_UINT32(idma.cfg, IntelAplUartState),
++        VMSTATE_UINT32(idma.enable, IntelAplUartState),
++        VMSTATE_UINT32_ARRAY(idma.mask, IntelAplUartState, 5),
++        VMSTATE_UINT32_ARRAY(idma.rx, IntelAplUartState, 8),
++        VMSTATE_UINT32_ARRAY(idma.tx, IntelAplUartState, 8),
++        VMSTATE_UINT32_ARRAY(idma.rx_cfg, IntelAplUartState, 2),
++        VMSTATE_UINT32_ARRAY(idma.tx_cfg, IntelAplUartState, 2),
++        VMSTATE_BOOL(tx.complete, IntelAplUartState),
++        VMSTATE_BOOL(tx.error, IntelAplUartState),
++        VMSTATE_BOOL(tx.serial_irq, IntelAplUartState),
++        VMSTATE_END_OF_LIST()
++    }
++};
++
++static void apl_uart_init(Object *obj)
++{
++    IntelAplUartState *s = INTEL_APL_UART_5ABC(obj);
++    object_initialize_child(obj, "serial", &s->serial, TYPE_SERIAL);
++    qdev_alias_all_properties(DEVICE(&s->serial), obj);
++}
++
++static void apl_uart_class_init(ObjectClass *klass, const void *data)
++{
++    PCIDeviceClass *pc = PCI_DEVICE_CLASS(klass);
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    pc->realize = apl_uart_realize;
++    pc->exit = apl_uart_exit;
++    pc->vendor_id = 0x8086;
++    pc->device_id = 0x5abc;
++    pc->class_id = 0x1180;
++    device_class_set_legacy_reset(dc, apl_uart_reset);
++    dc->vmsd = &vmstate_apl_uart;
++    dc->desc = "APL Serial IO UART 5ABC (diagnostic)";
++    set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
++}
++
++static const TypeInfo apl_uart_type = {
++    .name = TYPE_INTEL_APL_UART_5ABC,
++    .parent = TYPE_PCI_DEVICE,
++    .instance_size = sizeof(IntelAplUartState),
++    .instance_init = apl_uart_init,
++    .class_init = apl_uart_class_init,
++    .interfaces = (const InterfaceInfo[]) {
++        { INTERFACE_CONVENTIONAL_PCI_DEVICE },
++        { },
++    },
++};
++
++static void apl_uart_register(void)
++{
++    type_register_static(&apl_uart_type);
++}
++
++type_init(apl_uart_register)
+diff --git a/hw/char/intel-apl-uart-5ac0.c b/hw/char/intel-apl-uart-5ac0.c
+new file mode 100644
+index 0000000..6cde8f2
+--- /dev/null
++++ b/hw/char/intel-apl-uart-5ac0.c
+@@ -0,0 +1,146 @@
++/*
++ * Emulator-only Apollo Lake Serial IO UART diagnostic, A14 8086:5ac0.
++ *
++ * Keep the stock QNX devc-serpci driver and startup graph unchanged. This
++ * models only the hardware contract established by the A14 driver's BAR
++ * mapping and clock-write path, and Linux's bxt_uart_info register spacing.
++ * Unknown LPSS registers deliberately remain unimplemented.
++ */
++#include "qemu/osdep.h"
++#include "qemu/module.h"
++#include "qapi/error.h"
++#include "hw/char/serial.h"
++#include "hw/core/irq.h"
++#include "hw/core/hw-error.h"
++#include "hw/pci/pci_device.h"
++#include "hw/core/qdev-properties.h"
++#include "migration/vmstate.h"
++#include "qom/object.h"
++
++#define TYPE_INTEL_APL_UART_5AC0 "intel-apl-uart-5ac0"
++OBJECT_DECLARE_SIMPLE_TYPE(IntelAplUartState, INTEL_APL_UART_5AC0)
++
++struct IntelAplUartState {
++    PCIDevice parent_obj;
++    SerialState serial;
++    MemoryRegion bar0;
++    uint32_t lpss_clock;
++};
++
++static uint64_t apl_uart_read(void *opaque, hwaddr addr, unsigned size)
++{
++    IntelAplUartState *s = opaque;
++
++    if (addr < 0x20 && !(addr & 3)) {
++        return serial_io_ops.read(&s->serial, addr >> 2, 1);
++    }
++    if (addr == 0x200 && size == 4) {
++        return s->lpss_clock;
++    }
++    hw_error("%s: unmodeled read offset 0x%" HWADDR_PRIx " size %u",
++             TYPE_INTEL_APL_UART_5AC0, addr, size);
++}
++
++static void apl_uart_write(void *opaque, hwaddr addr, uint64_t value,
++                           unsigned size)
++{
++    IntelAplUartState *s = opaque;
++
++    if (addr < 0x20 && !(addr & 3)) {
++        serial_io_ops.write(&s->serial, addr >> 2, value & 0xff, 1);
++        return;
++    }
++    if (addr == 0x200 && size == 4) {
++        /* A14 devc-serpci at 0x549a and 0x54a0 writes this twice. */
++        s->lpss_clock = value;
++        return;
++    }
++    hw_error("%s: unmodeled write offset 0x%" HWADDR_PRIx
++             " size %u value 0x%" PRIx64,
++             TYPE_INTEL_APL_UART_5AC0, addr, size, value);
++}
++
++static const MemoryRegionOps apl_uart_ops = {
++    .read = apl_uart_read,
++    .write = apl_uart_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 1,
++    .valid.max_access_size = 4,
++    .impl.min_access_size = 1,
++    .impl.max_access_size = 4,
++};
++
++static void apl_uart_realize(PCIDevice *dev, Error **errp)
++{
++    IntelAplUartState *s = INTEL_APL_UART_5AC0(dev);
++
++    if (!qdev_realize(DEVICE(&s->serial), NULL, errp)) {
++        return;
++    }
++    dev->config[PCI_INTERRUPT_PIN] = 1;
++    s->serial.irq = pci_allocate_irq(dev);
++    memory_region_init_io(&s->bar0, OBJECT(s), &apl_uart_ops, s,
++                          "intel-apl-uart-lpss", 0x1000);
++    pci_register_bar(dev, 0, PCI_BASE_ADDRESS_SPACE_MEMORY, &s->bar0);
++}
++
++static void apl_uart_exit(PCIDevice *dev)
++{
++    IntelAplUartState *s = INTEL_APL_UART_5AC0(dev);
++    qdev_unrealize(DEVICE(&s->serial));
++    qemu_free_irq(s->serial.irq);
++}
++
++static const VMStateDescription vmstate_apl_uart = {
++    .name = TYPE_INTEL_APL_UART_5AC0,
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (const VMStateField[]) {
++        VMSTATE_PCI_DEVICE(parent_obj, IntelAplUartState),
++        VMSTATE_STRUCT(serial, IntelAplUartState, 0,
++                       vmstate_serial, SerialState),
++        VMSTATE_UINT32(lpss_clock, IntelAplUartState),
++        VMSTATE_END_OF_LIST()
++    }
++};
++
++static void apl_uart_init(Object *obj)
++{
++    IntelAplUartState *s = INTEL_APL_UART_5AC0(obj);
++    object_initialize_child(obj, "serial", &s->serial, TYPE_SERIAL);
++    qdev_alias_all_properties(DEVICE(&s->serial), obj);
++}
++
++static void apl_uart_class_init(ObjectClass *klass, const void *data)
++{
++    PCIDeviceClass *pc = PCI_DEVICE_CLASS(klass);
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    pc->realize = apl_uart_realize;
++    pc->exit = apl_uart_exit;
++    pc->vendor_id = 0x8086;
++    pc->device_id = 0x5ac0;
++    pc->class_id = 0x1180;
++    dc->vmsd = &vmstate_apl_uart;
++    dc->desc = "APL Serial IO UART 5AC0 (diagnostic)";
++    set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
++}
++
++static const TypeInfo apl_uart_type = {
++    .name = TYPE_INTEL_APL_UART_5AC0,
++    .parent = TYPE_PCI_DEVICE,
++    .instance_size = sizeof(IntelAplUartState),
++    .instance_init = apl_uart_init,
++    .class_init = apl_uart_class_init,
++    .interfaces = (const InterfaceInfo[]) {
++        { INTERFACE_CONVENTIONAL_PCI_DEVICE },
++        { },
++    },
++};
++
++static void apl_uart_register(void)
++{
++    type_register_static(&apl_uart_type);
++}
++
++type_init(apl_uart_register)
+diff --git a/hw/char/intel-apl-uart-5aee.c b/hw/char/intel-apl-uart-5aee.c
+new file mode 100644
+index 0000000..b8c0fdf
+--- /dev/null
++++ b/hw/char/intel-apl-uart-5aee.c
+@@ -0,0 +1,158 @@
++/*
++ * Emulator-only Apollo Lake Serial IO UART diagnostic, A14 8086:5aee.
++ *
++ * Keep the stock QNX devc-serpci driver and startup graph unchanged. This
++ * models only the hardware contract established by the A14 driver's BAR
++ * mapping and clock-write path, and Linux's bxt_uart_info register spacing.
++ * Unknown LPSS registers deliberately remain unimplemented.
++ */
++#include "qemu/osdep.h"
++#include "qemu/module.h"
++#include "qapi/error.h"
++#include "hw/char/serial.h"
++#include "hw/core/irq.h"
++#include "hw/core/hw-error.h"
++#include "hw/pci/pci_device.h"
++#include "hw/core/qdev-properties.h"
++#include "migration/vmstate.h"
++#include "qom/object.h"
++#include "qemu/timer.h"
++#include "system/reset.h"
++#include "power_counts.h"
++
++#define TYPE_INTEL_APL_UART_5AEE "intel-apl-uart-5aee"
++OBJECT_DECLARE_SIMPLE_TYPE(IntelAplUartState, INTEL_APL_UART_5AEE)
++
++struct IntelAplUartState {
++    PCIDevice parent_obj;
++    SerialState serial;
++    MemoryRegion bar0;
++    uint32_t lpss_clock;
++    PowerCounts counts;
++    IOReadHandler *original_read;
++    IOEventHandler *original_event;
++    BackendChangeHandler *original_change;
++    QEMUTimer *report;
++    int64_t origin_us;
++};
++
++#include "power_qemu.h"
++
++static uint64_t apl_uart_read(void *opaque, hwaddr addr, unsigned size)
++{
++    IntelAplUartState *s = opaque;
++
++    if (addr < 0x20 && !(addr & 3)) {
++        apl_before_read(s, addr >> 2);
++        return serial_io_ops.read(&s->serial, addr >> 2, 1);
++    }
++    if (addr == 0x200 && size == 4) {
++        return s->lpss_clock;
++    }
++    hw_error("%s: unsupported read", TYPE_INTEL_APL_UART_5AEE);
++}
++
++static void apl_uart_write(void *opaque, hwaddr addr, uint64_t value,
++                           unsigned size)
++{
++    IntelAplUartState *s = opaque;
++
++    if (addr < 0x20 && !(addr & 3)) {
++        apl_before_write(s, addr >> 2, value & 0xff);
++        serial_io_ops.write(&s->serial, addr >> 2, value & 0xff, 1);
++        return;
++    }
++    if (addr == 0x200 && size == 4) {
++        /* A14 devc-serpci at 0x549a and 0x54a0 writes this twice. */
++        s->lpss_clock = value;
++        return;
++    }
++    hw_error("%s: unsupported write", TYPE_INTEL_APL_UART_5AEE);
++}
++
++static const MemoryRegionOps apl_uart_ops = {
++    .read = apl_uart_read,
++    .write = apl_uart_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 1,
++    .valid.max_access_size = 4,
++    .impl.min_access_size = 1,
++    .impl.max_access_size = 4,
++};
++
++static void apl_uart_realize(PCIDevice *dev, Error **errp)
++{
++    IntelAplUartState *s = INTEL_APL_UART_5AEE(dev);
++
++    if (!qdev_realize(DEVICE(&s->serial), NULL, errp)) {
++        return;
++    }
++    apl_start_monitor(s);
++    dev->config[PCI_INTERRUPT_PIN] = 1;
++    s->serial.irq = pci_allocate_irq(dev);
++    memory_region_init_io(&s->bar0, OBJECT(s), &apl_uart_ops, s,
++                          "intel-apl-uart-lpss", 0x1000);
++    pci_register_bar(dev, 0, PCI_BASE_ADDRESS_SPACE_MEMORY, &s->bar0);
++}
++
++static void apl_uart_exit(PCIDevice *dev)
++{
++    IntelAplUartState *s = INTEL_APL_UART_5AEE(dev);
++    apl_stop_monitor(s);
++    qdev_unrealize(DEVICE(&s->serial));
++    qemu_free_irq(s->serial.irq);
++}
++
++static const VMStateDescription vmstate_apl_uart = {
++    .name = TYPE_INTEL_APL_UART_5AEE,
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (const VMStateField[]) {
++        VMSTATE_PCI_DEVICE(parent_obj, IntelAplUartState),
++        VMSTATE_STRUCT(serial, IntelAplUartState, 0,
++                       vmstate_serial, SerialState),
++        VMSTATE_UINT32(lpss_clock, IntelAplUartState),
++        VMSTATE_END_OF_LIST()
++    }
++};
++
++static void apl_uart_init(Object *obj)
++{
++    IntelAplUartState *s = INTEL_APL_UART_5AEE(obj);
++    object_initialize_child(obj, "serial", &s->serial, TYPE_SERIAL);
++    qdev_alias_all_properties(DEVICE(&s->serial), obj);
++}
++
++static void apl_uart_class_init(ObjectClass *klass, const void *data)
++{
++    PCIDeviceClass *pc = PCI_DEVICE_CLASS(klass);
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    pc->realize = apl_uart_realize;
++    pc->exit = apl_uart_exit;
++    pc->vendor_id = 0x8086;
++    pc->device_id = 0x5aee;
++    pc->class_id = 0x1180;
++    dc->vmsd = &vmstate_apl_uart;
++    dc->desc = "APL Serial IO UART 5AEE (diagnostic)";
++    set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
++}
++
++static const TypeInfo apl_uart_type = {
++    .name = TYPE_INTEL_APL_UART_5AEE,
++    .parent = TYPE_PCI_DEVICE,
++    .instance_size = sizeof(IntelAplUartState),
++    .instance_init = apl_uart_init,
++    .class_init = apl_uart_class_init,
++    .interfaces = (const InterfaceInfo[]) {
++        { INTERFACE_CONVENTIONAL_PCI_DEVICE },
++        { },
++    },
++};
++
++static void apl_uart_register(void)
++{
++    type_register_static(&apl_uart_type);
++}
++
++type_init(apl_uart_register)
+diff --git a/hw/char/meson.build b/hw/char/meson.build
+index fc3d7ee..0c7ab0a 100644
+--- a/hw/char/meson.build
++++ b/hw/char/meson.build
+@@ -41,3 +41,5 @@ system_ss.add(when: 'CONFIG_GOLDFISH_TTY', if_true: files('goldfish_tty.c'))
+ 
+ specific_ss.add(when: 'CONFIG_TERMINAL3270', if_true: files('terminal3270.c'))
+ specific_ss.add(when: 'CONFIG_PSERIES', if_true: files('spapr_vty.c'))
++
++system_ss.add(when: 'CONFIG_PC_PCI', if_true: files('intel-apl-uart-5aee.c', 'intel-apl-uart-5abc.c', 'intel-apl-uart-5ac0.c'))
+diff --git a/hw/char/power_counts.h b/hw/char/power_counts.h
+new file mode 100644
+index 0000000..3b6b95b
+--- /dev/null
++++ b/hw/char/power_counts.h
+@@ -0,0 +1,140 @@
++/* Aggregate receive accounting. No serial buffers or register values. */
++#ifndef APL_POWER_COUNTS_H
++#define APL_POWER_COUNTS_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++typedef enum PowerEvent {
++    POWER_INPUT, POWER_READ, POWER_FLUSH, POWER_RESET, POWER_OVERRUN,
++    POWER_OTHER, POWER_EMPTY, POWER_WRITE, POWER_START, POWER_END
++} PowerEvent;
++
++typedef struct PowerTotals {
++    uint64_t input, read, empty, write, pending;
++    uint64_t flush, reset, cleared, overruns, lost, ignored;
++    uint64_t extra, missing, uncertain;
++} PowerTotals;
++
++typedef struct PowerSpan {
++    PowerTotals totals;
++    uint64_t first_us, last_us, count;
++    PowerEvent event;
++} PowerSpan;
++
++/* Consecutive events of one kind are coalesced until the next report.
++ * A busy guest can exhaust the history, never the cumulative counters. */
++#define POWER_SPANS 64
++typedef struct PowerCounts {
++    PowerTotals totals;
++    PowerSpan spans[POWER_SPANS];
++    unsigned used;
++    uint64_t omitted;
++} PowerCounts;
++
++static inline void power_note(PowerCounts *p, PowerEvent kind, uint64_t now)
++{
++    PowerSpan *span;
++
++    if (p->used && !p->omitted && p->spans[p->used - 1].event == kind) {
++        span = &p->spans[p->used - 1];
++    } else if (p->used < POWER_SPANS) {
++        span = &p->spans[p->used++];
++        span->event = kind;
++        span->first_us = now;
++        span->count = 0;
++    } else {
++        ++p->omitted;
++        return;
++    }
++    span->last_us = now;
++    ++span->count;
++    span->totals = p->totals;
++}
++
++static inline void power_sync(PowerCounts *p, unsigned actual, uint64_t now)
++{
++    PowerTotals *c = &p->totals;
++    if (c->pending == actual) {
++        return;
++    }
++    if (actual > c->pending) {
++        c->extra += actual - c->pending;
++    } else {
++        c->missing += c->pending - actual;
++    }
++    c->pending = actual;
++    ++c->uncertain;
++    power_note(p, POWER_OTHER, now);
++}
++
++/* The pinned serial core discards FIFO excess. Without a FIFO it can
++ * overwrite one pending character and handles only the first supplied byte. */
++static inline void power_input(PowerCounts *p, unsigned n, unsigned before,
++                               unsigned after, bool fifo, uint64_t now)
++{
++    PowerTotals *c = &p->totals;
++    uint64_t offered = n;
++    uint64_t lost;
++
++    power_sync(p, before, now);
++    c->input += n;
++    if (!fifo && n > 1) {
++        c->ignored += n - 1;
++        offered = 1;
++    }
++    if (after < before || after > before + offered || (!fifo && after > 1)) {
++        /* An unexpected state change cannot be attributed to overrun. */
++        c->pending += offered;
++        power_sync(p, after, now);
++        return;
++    }
++    lost = before + offered - after;
++    c->pending = after;
++    if (lost) {
++        ++c->overruns;
++        c->lost += lost;
++    }
++    power_note(p, lost ? POWER_OVERRUN : POWER_INPUT, now);
++}
++
++/* Consume before delegating the read. The serial core may immediately
++ * accept more input while completing a successful read. */
++static inline void power_read(PowerCounts *p, unsigned actual, uint64_t now)
++{
++    power_sync(p, actual, now);
++    if (actual) {
++        --p->totals.pending;
++        ++p->totals.read;
++        power_note(p, POWER_READ, now);
++    } else {
++        ++p->totals.empty;
++        power_note(p, POWER_EMPTY, now);
++    }
++}
++
++static inline void power_clear(PowerCounts *p, bool system_reset, uint64_t now)
++{
++    p->totals.cleared += p->totals.pending;
++    p->totals.pending = 0;
++    if (system_reset) {
++        ++p->totals.reset;
++    } else {
++        ++p->totals.flush;
++    }
++    power_note(p, system_reset ? POWER_RESET : POWER_FLUSH, now);
++}
++
++static inline void power_write(PowerCounts *p, bool local, uint64_t now)
++{
++    ++p->totals.write;
++    p->totals.uncertain += local;
++    power_note(p, POWER_WRITE, now);
++}
++
++static inline bool power_balanced(const PowerTotals *c)
++{
++    return c->input + c->extra ==
++           c->read + c->pending + c->cleared + c->lost + c->ignored + c->missing;
++}
++#endif
+diff --git a/hw/char/power_qemu.h b/hw/char/power_qemu.h
+new file mode 100644
+index 0000000..081d081
+--- /dev/null
++++ b/hw/char/power_qemu.h
+@@ -0,0 +1,190 @@
++/* Included after IntelAplUartState in the private 5aee translation unit. */
++#ifndef APL_POWER_QEMU_H
++#define APL_POWER_QEMU_H
++
++/* Masks from hw/char/serial.c. No additional MMIO operations are issued. */
++enum {
++    APL_FIFO_ON = 1, APL_RX_CLEAR = 2, APL_DATA_READY = 1,
++    APL_DIVISOR = 0x80, APL_LOOPBACK = 0x10,
++};
++
++static unsigned apl_depth(SerialState *ser)
++{
++    return (ser->fcr & APL_FIFO_ON) ? fifo8_num_used(&ser->recv_fifo)
++                                    : !!(ser->lsr & APL_DATA_READY);
++}
++
++static uint64_t apl_elapsed(IntelAplUartState *s)
++{
++    int64_t dt = qemu_clock_get_us(QEMU_CLOCK_VIRTUAL) - s->origin_us;
++    return dt > 0 ? dt : 0;
++}
++
++/* Logging runs off the serial path. The host timer does not advance or
++ * schedule any virtual UART event. The only clock printed is relative. */
++static void apl_report(void *opaque)
++{
++    static const char *const kinds[] = {
++        "in", "read", "flush", "reset", "overrun", "other", "empty",
++        "write", "start", "end"
++    };
++    IntelAplUartState *s = opaque;
++    PowerCounts *p = &s->counts;
++    unsigned i;
++
++    for (i = 0; i < p->used + !!p->omitted; ++i) {
++        const PowerSpan *span = i < p->used ? &p->spans[i] : NULL;
++        const PowerTotals *c = span ? &span->totals : &p->totals;
++        uint64_t t = span ? span->first_us : apl_elapsed(s);
++        fprintf(stderr, "GR86_5AEE kind=%s first_us=%" PRIu64
++                " last_us=%" PRIu64 " n=%" PRIu64
++                " in=%" PRIu64 " read=%" PRIu64 " pending=%" PRIu64
++                " flush=%" PRIu64 " reset=%" PRIu64 " cleared=%" PRIu64
++                " overruns=%" PRIu64 " lost=%" PRIu64 " ignored=%" PRIu64
++                " empty=%" PRIu64 " write=%" PRIu64 " extra=%" PRIu64
++                " missing=%" PRIu64 " uncertain=%" PRIu64 "\n",
++                span ? kinds[span->event] : "omitted", t,
++                span ? span->last_us : t, span ? span->count : p->omitted,
++                c->input, c->read, c->pending, c->flush, c->reset, c->cleared,
++                c->overruns, c->lost, c->ignored, c->empty, c->write,
++                c->extra, c->missing, c->uncertain);
++    }
++    p->used = 0;
++    p->omitted = 0;
++}
++
++static void apl_schedule(IntelAplUartState *s)
++{
++    if (!timer_pending(s->report)) {
++        timer_mod(s->report, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 50);
++    }
++}
++
++static void apl_receive(void *opaque, const uint8_t *buf, int size)
++{
++    SerialState *ser = opaque;
++    IntelAplUartState *s = container_of(ser, IntelAplUartState, serial);
++    unsigned before = apl_depth(ser);
++    bool fifo = ser->fcr & APL_FIFO_ON;
++    uint64_t t = apl_elapsed(s);
++
++    /* The original callback alone can access the bytes. */
++    s->original_read(opaque, buf, size);
++    if (size > 0) {
++        power_input(&s->counts, size, before, apl_depth(ser), fifo, t);
++        apl_schedule(s);
++    }
++}
++
++static void apl_backend_event(void *opaque, QEMUChrEvent event)
++{
++    SerialState *ser = opaque;
++    IntelAplUartState *s = container_of(ser, IntelAplUartState, serial);
++
++    s->original_event(opaque, event);
++    if (event == CHR_EVENT_BREAK) {
++        ++s->counts.totals.uncertain;
++        power_sync(&s->counts, apl_depth(ser), apl_elapsed(s));
++        power_note(&s->counts, POWER_OTHER, apl_elapsed(s));
++        apl_schedule(s);
++    }
++}
++
++static void apl_observe_handlers(IntelAplUartState *s);
++
++static int apl_backend_changed(void *opaque)
++{
++    SerialState *ser = opaque;
++    IntelAplUartState *s = container_of(ser, IntelAplUartState, serial);
++    int result = s->original_change(opaque);
++
++    /* serial_be_change reinstalls all serial callbacks. */
++    ++s->counts.totals.uncertain;
++    apl_observe_handlers(s);
++    power_note(&s->counts, POWER_OTHER, apl_elapsed(s));
++    apl_schedule(s);
++    return result;
++}
++
++static void apl_observe_handlers(IntelAplUartState *s)
++{
++    CharFrontend *fe = &s->serial.chr;
++    if (fe->opaque != &s->serial || !fe->chr_read ||
++        !fe->chr_event || !fe->chr_be_change) {
++        ++s->counts.totals.uncertain;
++        return;
++    }
++    if (fe->chr_read != apl_receive) {
++        s->original_read = fe->chr_read;
++        fe->chr_read = apl_receive;
++    }
++    if (fe->chr_event != apl_backend_event) {
++        s->original_event = fe->chr_event;
++        fe->chr_event = apl_backend_event;
++    }
++    if (fe->chr_be_change != apl_backend_changed) {
++        s->original_change = fe->chr_be_change;
++        fe->chr_be_change = apl_backend_changed;
++    }
++}
++
++static void apl_system_reset(void *opaque)
++{
++    IntelAplUartState *s = opaque;
++    /* Registered after the stock serial_reset. Use the tracked old depth. */
++    power_clear(&s->counts, true, apl_elapsed(s));
++    apl_schedule(s);
++}
++
++static void apl_start_monitor(IntelAplUartState *s)
++{
++    s->origin_us = qemu_clock_get_us(QEMU_CLOCK_VIRTUAL);
++    s->report = timer_new_ms(QEMU_CLOCK_REALTIME, apl_report, s);
++    apl_observe_handlers(s);
++    power_note(&s->counts, POWER_START, 0);
++    qemu_register_reset(apl_system_reset, s);
++    apl_schedule(s);
++}
++
++static void apl_stop_monitor(IntelAplUartState *s)
++{
++    CharFrontend *fe = &s->serial.chr;
++    qemu_unregister_reset(apl_system_reset, s);
++    if (fe->chr_read == apl_receive) {
++        fe->chr_read = s->original_read;
++    }
++    if (fe->chr_event == apl_backend_event) {
++        fe->chr_event = s->original_event;
++    }
++    if (fe->chr_be_change == apl_backend_changed) {
++        fe->chr_be_change = s->original_change;
++    }
++    timer_free(s->report);
++    power_sync(&s->counts, apl_depth(&s->serial), apl_elapsed(s));
++    power_note(&s->counts, POWER_END, apl_elapsed(s));
++    apl_report(s);
++}
++
++static void apl_before_read(IntelAplUartState *s, unsigned index)
++{
++    if (!index && !(s->serial.lcr & APL_DIVISOR)) {
++        power_read(&s->counts, apl_depth(&s->serial), apl_elapsed(s));
++        apl_schedule(s);
++    }
++}
++
++static void apl_before_write(IntelAplUartState *s, unsigned index, uint8_t value)
++{
++    SerialState *ser = &s->serial;
++    if (!index && !(ser->lcr & APL_DIVISOR)) {
++        power_write(&s->counts, ser->mcr & APL_LOOPBACK, apl_elapsed(s));
++        apl_schedule(s);
++    } else if (index == 2 && ((value & APL_RX_CLEAR) ||
++                              ((value ^ ser->fcr) & APL_FIFO_ON))) {
++        uint64_t t = apl_elapsed(s);
++        power_sync(&s->counts, apl_depth(ser), t);
++        power_clear(&s->counts, false, t);
++        apl_schedule(s);
++    }
++}
++#endif
+diff --git a/hw/char/tx_pci.inc b/hw/char/tx_pci.inc
+new file mode 100644
+index 0000000..2b4c3a5
+--- /dev/null
++++ b/hw/char/tx_pci.inc
+@@ -0,0 +1,100 @@
++/* The diagnostic takes a null chardev only. No TX data escapes this callback. */
++static bool apl_tx_read_ram(void *opaque, uint64_t addr, uint32_t size)
++{
++    PCIDevice *dev = opaque;
++    MemTxAttrs attrs = { .memory = true };
++    uint8_t discard[APL_TX_BURST];
++    MemTxResult result;
++
++    if (!size || size > sizeof(discard) || addr > UINT64_MAX - (size - 1u)) {
++        return false;
++    }
++    /* PCI bus-master address space, RAM only. Never dispatch a device read. */
++    result = pci_dma_rw(dev, addr, discard, size, DMA_DIRECTION_TO_DEVICE, attrs);
++    explicit_bzero(discard, sizeof(discard));
++    return result == MEMTX_OK;
++}
++
++static void apl_tx_refresh_irq(IntelAplUartState *s)
++{
++    pci_set_irq(&s->parent_obj, apl_tx_irq(&s->idma, &s->tx));
++}
++
++static void apl_tx_serial_irq(void *opaque, int n, int level)
++{
++    IntelAplUartState *s = opaque;
++    (void)n;
++    s->tx.serial_irq = level != 0;
++    apl_tx_refresh_irq(s);
++}
++
++static int apl_tx_post_load(void *opaque, int version_id)
++{
++    IntelAplUartState *s = opaque;
++    (void)version_id;
++
++    if (s->idma.cfg > 1 || s->idma.enable > 1 ||
++        (!s->idma.cfg && (s->idma.enable || s->tx.complete || s->tx.error))) {
++        return -EINVAL;
++    }
++    for (unsigned i = 0; i < 5; i++) {
++        if (s->idma.mask[i] > 3) {
++            return -EINVAL;
++        }
++    }
++    apl_tx_refresh_irq(s);
++    return 0;
++}
++
++static const char *apl_tx_error_name(AplTxResult result)
++{
++    switch (result) {
++    case APL_TX_BAD_CONFIG:
++        return "unsupported channel configuration";
++    case APL_TX_BAD_LENGTH:
++        return "invalid count";
++    case APL_TX_BAD_ADDRESS:
++        return "invalid address or peripheral target";
++    case APL_TX_NO_MASTER:
++        return "PCI bus mastering disabled";
++    case APL_TX_READ_FAULT:
++        return "PCI RAM read rejected";
++    default:
++        return "unexpected status";
++    }
++}
++
++static bool apl_tx_pci_write(IntelAplUartState *s, uint64_t addr,
++                             unsigned size, uint64_t value)
++{
++    PCIDevice *dev = &s->parent_obj;
++    AplTxBus bus = { .read_ram = apl_tx_read_ram, .opaque = dev };
++    AplTxResult result;
++    bool was_complete = s->tx.complete;
++
++    if (addr == 0xba0 && size == 4 && value == 0x202) {
++        bus.bar = pci_get_bar_addr(dev, 0);
++        bus.master = (pci_get_word(dev->config + PCI_COMMAND) &
++                      PCI_COMMAND_MASTER) != 0;
++    }
++    result = apl_tx_write(&s->idma, &s->tx, addr, size, value, &bus);
++    if (result == APL_TX_UNKNOWN) {
++        return false;
++    }
++    apl_tx_refresh_irq(s);
++
++    /* One fixed message for each first observation. No guest values or data. */
++    if (result == APL_TX_COMPLETE && !s->reported_complete) {
++        s->reported_complete = true;
++        info_report("intel-apl-uart-5abc: null DMA TX completed");
++    } else if (result == APL_TX_ACCEPTED && addr == 0xb38 &&
++               was_complete && !s->tx.complete && !s->reported_ack) {
++        s->reported_ack = true;
++        info_report("intel-apl-uart-5abc: DMA TX completion acknowledged");
++    } else if (result >= APL_TX_BAD_CONFIG && !s->reported_error) {
++        s->reported_error = true;
++        warn_report("intel-apl-uart-5abc: DMA TX error: %s",
++                    apl_tx_error_name(result));
++    }
++    return true;
++}
+diff --git a/hw/display/vmware_vga.c b/hw/display/vmware_vga.c
+index 40eb383..5c80e61 100644
+--- a/hw/display/vmware_vga.c
++++ b/hw/display/vmware_vga.c
+@@ -411,6 +411,16 @@ struct vmsvga_trace_devcap_s {
+ 
+ struct vmsvga_command_buffer_work_s;
+ 
++/* Emulator-only mirrors of the two stock Screen geometries.  The guest still
++ * sees the original single-head VMVGA device; these are host UI consoles. */
++struct vmsvga_gr86_cache_head {
++    QemuConsole *con;
++    uint8_t *pixels;
++    uint32_t width;
++    uint32_t height;
++    uint32_t stride;
++};
++
+ 
+ enum vmsvga_vgpu_generation_e {
+     VMSVGA_VGPU_AUTO = 0,
+@@ -420,6 +430,12 @@ enum vmsvga_vgpu_generation_e {
+ };
+ 
+ struct vmsvga_state_s {
++    bool gr86_dual_cache;
++    uint32_t gr86_cid_width;
++    uint32_t gr86_cid_height;
++    uint32_t gr86_meter_width;
++    uint32_t gr86_meter_height;
++    struct vmsvga_gr86_cache_head gr86_cache[2];
+     uint32_t svgapalettebase[VMSVGA_PALETTE_STORAGE_SIZE];
+ #ifdef CONFIG_PIXMAN
+     pixman_indexed_t indexed_palette;
+@@ -705,6 +721,9 @@ struct pci_vmsvga_state_s {
+     MemoryRegion io_bar;
+     MemoryRegion bar1;
+     MemoryRegion bar1_vram;
++    /* Isolated compatibility path for QNX's VMVGA PCI COMMAND writes. */
++    bool gr86_bus_master_compat;
++    unsigned int gr86_command_writes;
+ };
+ 
+ static inline bool vmsvga_trace_devcap_enabled(void)
+@@ -10281,6 +10300,98 @@ static inline void vmsvga_trace_display_path(
+         name, s->enable, s->config, s->hidden, mode_valid);
+ }
+ 
++/* Preserve each stock display's most recent scanout when the one physical
++ * VMVGA frontend changes mode.  Copy the *rendered* console surface, not the
++ * guest BAR1 aperture: the 3D present path can own a separate host mirror.
++ * This deliberately does not claim to change guest-visible readback. */
++static void vmsvga_gr86_cache_capture(struct vmsvga_state_s *s)
++{
++    DisplaySurface *surface;
++    struct vmsvga_gr86_cache_head *head = NULL;
++    uint32_t width, height, stride, y;
++    uint32_t first_changed = UINT32_MAX, last_changed = 0;
++    uint8_t *source;
++    size_t bytes;
++    unsigned i;
++
++    if (!s->gr86_dual_cache || !s->active_valid) {
++        return;
++    }
++    surface = qemu_console_surface(s->vga.con);
++    if (surface == NULL || surface_data(surface) == NULL ||
++        surface_bits_per_pixel(surface) != 32) {
++        return;
++    }
++    width = surface_width(surface);
++    height = surface_height(surface);
++    if (width != s->active_width || height != s->active_height ||
++        surface_stride(surface) <= 0 ||
++        (uint64_t)surface_stride(surface) < (uint64_t)width * 4) {
++        return;
++    }
++    for (i = 0; i < ARRAY_SIZE(s->gr86_cache); ++i) {
++        if (width == s->gr86_cache[i].width &&
++            height == s->gr86_cache[i].height) {
++            head = &s->gr86_cache[i];
++            break;
++        }
++    }
++    if (head == NULL || head->con == NULL) {
++        return;
++    }
++    stride = width * 4;
++    bytes = (size_t)stride * height;
++    if (head->pixels == NULL) {
++        DisplaySurface *mirror;
++        head->pixels = g_try_malloc0(bytes);
++        if (head->pixels == NULL) {
++            return;
++        }
++        head->stride = stride;
++        mirror = qemu_create_displaysurface_from(
++            width, height, surface_format(surface), stride, head->pixels);
++        vmvga_console_set_surface(head->con, mirror);
++    }
++    source = surface_data(surface);
++    for (y = 0; y < height; ++y) {
++        uint8_t *target_row = head->pixels + (size_t)y * stride;
++        uint8_t *source_row = source + (size_t)y * surface_stride(surface);
++        if (memcmp(target_row, source_row, stride) != 0) {
++            memcpy(target_row, source_row, stride);
++            first_changed = MIN(first_changed, y);
++            last_changed = y;
++        }
++    }
++    if (first_changed != UINT32_MAX) {
++        vmvga_console_update(head->con, 0, first_changed,
++                             width, last_changed - first_changed + 1);
++    }
++}
++
++static void vmsvga_gr86_cache_clear(struct vmsvga_state_s *s, bool release)
++{
++    unsigned i;
++
++    for (i = 0; i < ARRAY_SIZE(s->gr86_cache); ++i) {
++        struct vmsvga_gr86_cache_head *head = &s->gr86_cache[i];
++
++        if (head->pixels == NULL) {
++            continue;
++        }
++        if (release) {
++            /* The console surface wraps, but does not own, pixels. Detach it
++             * before releasing the cache backing. */
++            vmvga_console_set_surface(head->con, NULL);
++            g_clear_pointer(&head->pixels, g_free);
++            head->stride = 0;
++        } else {
++            memset(head->pixels, 0, (size_t)head->stride * head->height);
++            vmvga_console_update(head->con, 0, 0,
++                                 head->width, head->height);
++        }
++    }
++}
++
+ static VMVGA_GFX_UPDATE_RET vmsvga_update_display(void *opaque)
+ {
+     /* VPRINT("vmsvga_update_display was just executed\n"); */
+@@ -10451,6 +10562,7 @@ static VMVGA_GFX_UPDATE_RET vmsvga_update_display(void *opaque)
+     }
+ 
+ done:
++    vmsvga_gr86_cache_capture(s);
+     if (vmsvga_trace_flight_enabled()) {
+         vmsvga_trace_gmr2_sample(s);
+         vmsvga_trace_3d_versions(s);
+@@ -10466,6 +10578,9 @@ static void vmsvga_reset(DeviceState *dev)
+     struct pci_vmsvga_state_s *pci = VMVGA(dev);
+     struct vmsvga_state_s *s = &pci->chip;
+ 
++    pci->gr86_command_writes = 0;
++    vmsvga_gr86_cache_clear(s, false);
++
+     if (s->fifo_bh != NULL) {
+         qemu_bh_cancel(s->fifo_bh);
+     }
+@@ -11525,6 +11640,20 @@ static void vmsvga_init(DeviceState *dev, struct vmsvga_state_s *s,
+     s->mob_cursor_source = NULL;
+     memset(&s->mob_cursor_migration, 0, sizeof(s->mob_cursor_migration));
+     s->vga.con = vmvga_graphic_console_create(dev, 0, &vmsvga_ops, s);
++    if (s->gr86_dual_cache) {
++        s->gr86_cache[0].width = s->gr86_cid_width;
++        s->gr86_cache[0].height = s->gr86_cid_height;
++        s->gr86_cache[1].width = s->gr86_meter_width;
++        s->gr86_cache[1].height = s->gr86_meter_height;
++        /* The original GPU console stays head 0. These read-only QEMU heads
++         * keep the last CID and meter pixels across hardware mode switches.
++         * Reusing the update callback keeps the FIFO moving when either
++         * mirror is the frontend's selected console. */
++        s->gr86_cache[0].con = vmvga_graphic_console_create(
++            dev, 1, &vmsvga_ops, s);
++        s->gr86_cache[1].con = vmvga_graphic_console_create(
++            dev, 2, &vmsvga_ops, s);
++    }
+     s->fifo_size = VMSVGA_FIFO_SIZE;
+     s->hidden = false;
+     s->fifo_bh = qemu_bh_new_guarded(vmsvga_fifo_bh, s,
+@@ -11754,6 +11883,19 @@ static void pci_vmsvga_realize(PCIDevice *dev, Error **errp)
+ 
+     struct pci_vmsvga_state_s *s = VMVGA(dev);
+ 
++    if (s->chip.gr86_dual_cache &&
++        (s->chip.gr86_cid_width == 0 || s->chip.gr86_cid_height == 0 ||
++         s->chip.gr86_meter_width == 0 || s->chip.gr86_meter_height == 0 ||
++         s->chip.gr86_cid_width > VMSVGA_MAX_WIDTH ||
++         s->chip.gr86_meter_width > VMSVGA_MAX_WIDTH ||
++         s->chip.gr86_cid_height > VMSVGA_MAX_HEIGHT ||
++         s->chip.gr86_meter_height > VMSVGA_MAX_HEIGHT ||
++         (s->chip.gr86_cid_width == s->chip.gr86_meter_width &&
++          s->chip.gr86_cid_height == s->chip.gr86_meter_height))) {
++        error_setg(errp, "gr86-dual-cache requires two distinct, valid display geometries");
++        return;
++    }
++
+     if (!vmsvga_vgpu_parse(&s->chip, errp)) {
+         return;
+     }
+@@ -11812,6 +11954,8 @@ static void pci_vmsvga_uninit(PCIDevice *dev)
+ {
+     struct pci_vmsvga_state_s *s = VMVGA(dev);
+ 
++    vmsvga_gr86_cache_clear(&s->chip, true);
++
+     vmsvga_trace_flight_histogram(&s->chip, "uninit");
+     vmsvga_trace_gmr2_clear(&s->chip);
+ 
+@@ -11867,12 +12011,55 @@ static VMVGA_PROPERTY_QUALIFIER Property vga_vmware_properties[] = {
+                                     chip.vga.global_vmstate)
+       DEFINE_PROP_BOOL("debug", struct pci_vmsvga_state_s,
+                        chip.debug, false),
++      DEFINE_PROP_BOOL("gr86-bus-master-compat", struct pci_vmsvga_state_s,
++                       gr86_bus_master_compat, false),
+       DEFINE_PROP_BOOL("3d", struct pci_vmsvga_state_s,
+                        chip.enable_3d, true),
++      DEFINE_PROP_BOOL("gr86-dual-cache", struct pci_vmsvga_state_s,
++                       chip.gr86_dual_cache, false),
++      DEFINE_PROP_UINT32("gr86-cid-width", struct pci_vmsvga_state_s,
++                         chip.gr86_cid_width, 0),
++      DEFINE_PROP_UINT32("gr86-cid-height", struct pci_vmsvga_state_s,
++                         chip.gr86_cid_height, 0),
++      DEFINE_PROP_UINT32("gr86-meter-width", struct pci_vmsvga_state_s,
++                         chip.gr86_meter_width, 0),
++      DEFINE_PROP_UINT32("gr86-meter-height", struct pci_vmsvga_state_s,
++                         chip.gr86_meter_height, 0),
+       DEFINE_PROP_STRING("vgpu", struct pci_vmsvga_state_s, chip.vgpu),
+       VMVGA_PROPERTY_END
+ };
+ 
++static void pci_vmsvga_config_write(PCIDevice *dev, uint32_t addr,
++                                    uint32_t val, int len)
++{
++    struct pci_vmsvga_state_s *s = VMVGA(dev);
++    bool touches_command = addr < PCI_COMMAND + 2 && addr + len > PCI_COMMAND;
++    uint16_t before = pci_get_word(dev->config + PCI_COMMAND);
++    uint16_t guest_after;
++    bool injected = false;
++
++    pci_default_write_config(dev, addr, val, len);
++    if (!touches_command) {
++        return;
++    }
++    guest_after = pci_get_word(dev->config + PCI_COMMAND);
++    s->gr86_command_writes++;
++    if (s->gr86_bus_master_compat && dev->enabled &&
++        !(guest_after & PCI_COMMAND_MASTER)) {
++        pci_default_write_config(dev, PCI_COMMAND,
++                                 guest_after | PCI_COMMAND_MASTER, 2);
++        injected = true;
++    }
++    if ((s->chip.debug || s->gr86_bus_master_compat) &&
++        s->gr86_command_writes <= 32) {
++        fprintf(stderr,
++                "GR86-VMVGA-PCI-COMMAND ordinal=%u addr=0x%x len=%d requested=0x%x before=0x%x guest_after=0x%x final=0x%x master=%u compat=%u injected=%u\n",
++                s->gr86_command_writes, addr, len, val, before,
++                guest_after, pci_get_word(dev->config + PCI_COMMAND),
++                dev->is_master, s->gr86_bus_master_compat, injected);
++    }
++}
++
+ static void vmsvga_class_init(ObjectClass *klass, VMVGA_CLASS_INIT_DATA data)
+ {
+     VPRINT("vmsvga_class_init was just executed\n");
+@@ -11881,6 +12068,7 @@ static void vmsvga_class_init(ObjectClass *klass, VMVGA_CLASS_INIT_DATA data)
+     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
+ 
+     k->realize = pci_vmsvga_realize;
++    k->config_write = pci_vmsvga_config_write;
+     k->exit = pci_vmsvga_uninit;
+     k->romfile = "vgabios-vmware.bin";
+     k->vendor_id = PCI_VENDOR_ID_VMWARE;
+diff --git a/hw/display/vmware_vga_3d.c b/hw/display/vmware_vga_3d.c
+index d079579..442bc28 100644
+--- a/hw/display/vmware_vga_3d.c
++++ b/hw/display/vmware_vga_3d.c
+@@ -6466,6 +6466,11 @@ static bool vmsvga3d_clear_hits_d3d11_resident_target(
+     return false;
+ }
+ 
++static void vmsvga3d_legacy_present_trace_rgb(
++    const char *stage, uint32_t sid, uint32_t frame,
++    const uint8_t *pixels, size_t length, uint32_t width,
++    uint32_t height, uint32_t stride);
++
+ static bool vmsvga3d_handle_clear(struct vmsvga_state_s *s,
+                                   uint32_t cmd, int32_t *len,
+                                   uint32_t fifo_start)
+@@ -6560,6 +6565,27 @@ static bool vmsvga3d_handle_clear(struct vmsvga_state_s *s,
+              accel != VMSVGA3D_D3D9_ACCEL_COMPLETE || !wrote),
+         "D3D9-CLEAR result cid=%u accel=%u wrote=%u",
+         body->cid, (uint32_t)accel, wrote ? 1u : 0u);
++    if (trace_3d && body->cid == 2) {
++        VMSVGA3DContext *context = vmsvga3d_context(s, body->cid);
++        uint32_t sid = context ?
++            context->render_targets[SVGA3D_RT_COLOR0].sid : SVGA3D_INVALID_ID;
++        VMSVGA3DSurface *target = s->svga3d && sid < SVGA3D_MAX_SURFACE_IDS ?
++            s->svga3d->surfaces[sid] : NULL;
++        VMSVGA3DSurfaceImage *image = target && target->mip_count ?
++            &target->mips[0] : NULL;
++
++        fprintf(stderr,
++                "VMVGA-METER-CLEAR cid=%u sid=%u flags=%u color=%08x "
++                "rects=%u accel=%u wrote=%u\n",
++                body->cid, sid, (unsigned)body->clearFlag,
++                body->color, rect_count, (unsigned)accel, wrote);
++        if (image && target->format == SVGA3D_A8R8G8B8 &&
++            image->size.width == 272 && image->size.height == 480) {
++            vmsvga3d_legacy_present_trace_rgb(
++                "after-cid2-clear-shadow", sid, 0, image->data,
++                image->data_size, 272, 480, image->pitch);
++        }
++    }
+     vmsvga3d_fifo_release_payload(s, payload);
+     return true;
+ }
+@@ -8539,8 +8565,57 @@ static bool vmsvga3d_legacy_present_host_scanout_ensure(
+     return true;
+ }
+ 
++/* Diagnostic only: summarize complete visible RGB content, never pixel data.
++ * This distinguishes a black D3D9 PRESENT readback from a broken host mirror. */
++static void vmsvga3d_legacy_present_trace_rgb(
++    const char *stage, uint32_t sid, uint32_t frame, const uint8_t *data,
++    size_t data_size, uint32_t width, uint32_t height, uint32_t stride)
++{
++    uint64_t hash = UINT64_C(14695981039346656037);
++    uint64_t nonzero = 0;
++    uint32_t nonzero_rows = 0;
++    uint32_t y;
++
++    if (data == NULL || width == 0 || height == 0 ||
++        (uint64_t)width * 4 > stride ||
++        (uint64_t)(height - 1) * stride + (uint64_t)width * 4 > data_size) {
++        fprintf(stderr,
++                "VMVGA-LEGACY-RGB stage=%s sid=%u frame=%u valid=0\n",
++                stage, sid, frame);
++        return;
++    }
++
++    for (y = 0; y < height; y++) {
++        const uint8_t *row = data + (size_t)y * stride;
++        bool row_nonzero = false;
++        uint32_t x;
++
++        for (x = 0; x < width; x++) {
++            const uint8_t *pixel = row + (size_t)x * 4;
++            uint32_t channel;
++
++            for (channel = 0; channel < 3; channel++) {
++                hash = (hash ^ pixel[channel]) * UINT64_C(1099511628211);
++                if (pixel[channel] != 0) {
++                    nonzero++;
++                    row_nonzero = true;
++                }
++            }
++        }
++        nonzero_rows += row_nonzero;
++    }
++
++    fprintf(stderr,
++            "VMVGA-LEGACY-RGB stage=%s sid=%u frame=%u valid=1 "
++            "size=%ux%u stride=%u nonzero-rgb=%" PRIu64 " nonzero-rows=%u "
++            "hash=0x%016" PRIx64 "\n",
++            stage, sid, frame, width, height, stride, nonzero,
++            nonzero_rows, hash);
++}
++
+ static bool vmsvga3d_legacy_present_flush_live(struct vmsvga_state_s *s)
+ {
++    static uint32_t diagnostic_frame;
+     struct vmsvga3d_state_s *state;
+     VMSVGA3DSurface snapshot_surface = { 0 };
+     VMSVGA3DSurfaceImage snapshot_image = { 0 };
+@@ -8607,6 +8682,17 @@ static bool vmsvga3d_legacy_present_flush_live(struct vmsvga_state_s *s)
+         return false;
+     }
+ 
++    if (VMVGA_TRACE_LOCAL_ENABLED(VMVGA_TRACE_3D)) {
++        diagnostic_frame++;
++        if (diagnostic_frame <= 4 || diagnostic_frame % 32 == 0) {
++            vmsvga3d_legacy_present_trace_rgb(
++                "d3d9-readback", state->legacy_present_sid,
++                diagnostic_frame, state->legacy_present_pixels,
++                (size_t)data_size, state->legacy_present_width,
++                state->legacy_present_height, (uint32_t)pitch);
++        }
++    }
++
+     snapshot_image.size.width = state->legacy_present_width;
+     snapshot_image.size.height = state->legacy_present_height;
+     snapshot_image.size.depth = 1;
+@@ -8648,6 +8734,12 @@ static bool vmsvga3d_legacy_present_flush_live(struct vmsvga_state_s *s)
+     }
+ 
+     if (VMVGA_TRACE_LOCAL_ENABLED(VMVGA_TRACE_3D)) {
++        if (diagnostic_frame <= 4 || diagnostic_frame % 32 == 0) {
++            vmsvga3d_legacy_present_trace_rgb(
++                "host-mirror", state->legacy_present_sid,
++                diagnostic_frame, s->screen_base, s->screen_base_size,
++                s->active_width, s->active_height, s->screen_stride);
++        }
+         fprintf(stderr,
+                 "VMVGA-LEGACY-PRESENT phase=host-mirror-flush sid=%u rects=%u\n",
+                 state->legacy_present_sid, state->legacy_present_rect_count);
+@@ -10196,10 +10288,21 @@ static bool vmsvga3d_handle_intra_surface_copy(
+     return true;
+ }
+ 
++static bool vmsvga3d_dxvk_readback_image(
++    VMSVGA3DDxvk *dxvk, VMSVGA3DDxvkSurface *surface,
++    SVGA3dSurfaceFormat format, uint32_t subresource,
++    VMSVGA3DSurfaceImage *image);
++
+ static bool vmsvga3d_handle_surface_dma(struct vmsvga_state_s *s,
+                                         uint32_t cmd, int32_t *len,
+                                         uint32_t fifo_start)
+ {
++    static unsigned meter_dma_observations;
++    static unsigned meter_sid8_observations;
++    static unsigned meter_sid9_observations;
++    static unsigned meter_sid8_all_dma_observations;
++    static unsigned meter_sid9_all_dma_observations;
++    static unsigned meter_guest_read_observations;
+     struct vmsvga3d_state_s *state;
+     SVGA3dCmdSurfaceDMA *body;
+     SVGA3dCopyBox *boxes;
+@@ -10341,6 +10444,151 @@ static bool vmsvga3d_handle_surface_dma(struct vmsvga_state_s *s,
+         }
+     }
+ 
++    if (VMVGA_TRACE_LOCAL_ENABLED(VMVGA_TRACE_3D) &&
++        body->transfer == SVGA3D_READ_HOST_VRAM &&
++        body->guest.ptr.gmrId == SVGA_GMR_FRAMEBUFFER) {
++        unsigned observation = ++meter_dma_observations;
++        unsigned sid_observation = 0;
++
++        if (body->host.sid == 8)
++            sid_observation = ++meter_sid8_observations;
++        else if (body->host.sid == 9)
++            sid_observation = ++meter_sid9_observations;
++
++        if (observation <= 8 || observation % 32 == 0 ||
++            (sid_observation > 0 && sid_observation <= 16)) {
++            const SVGA3dCopyBox *box = box_count ? &boxes[0] : NULL;
++            fprintf(stderr,
++                    "VMVGA-METER-DMA index=%u sid=%u sid-index=%u format=%u "
++                    "guest-offset=%u pitch=%u boxes=%u valid=%u accel=%u "
++                    "box=%u,%u/%ux%u guest-xy=%u,%u\n",
++                    observation, body->host.sid, sid_observation,
++                    surface ? (unsigned)surface->format : 0,
++                    body->guest.ptr.offset, body->guest.pitch, box_count,
++                    valid, (unsigned)accel,
++                    box ? box->x : 0, box ? box->y : 0,
++                    box ? box->w : 0, box ? box->h : 0,
++                    box ? box->srcx : 0, box ? box->srcy : 0);
++
++            if (valid && surface && image && box &&
++                (surface->format == SVGA3D_X8R8G8B8 ||
++                 surface->format == SVGA3D_A8R8G8B8) &&
++                box->w > 0 && box->h > 0 &&
++                box->w <= 1024 && box->h <= 1024 &&
++                (uint64_t)box->x + box->w <= image->size.width &&
++                (uint64_t)box->y + box->h <= image->size.height) {
++                uint64_t source_offset =
++                    (uint64_t)box->y * image->pitch + (uint64_t)box->x * 4;
++                uint32_t guest_pitch = body->guest.pitch ?
++                    body->guest.pitch : image->pitch;
++                uint64_t guest_offset =
++                    (uint64_t)body->guest.ptr.offset +
++                    (uint64_t)box->srcy * guest_pitch +
++                    (uint64_t)box->srcx * 4;
++
++                if (source_offset <= image->data_size) {
++                    vmsvga3d_legacy_present_trace_rgb(
++                        "dma-source-shadow", body->host.sid, observation,
++                        image->data ? image->data + source_offset : NULL,
++                        image->data_size - (size_t)source_offset,
++                        box->w, box->h, image->pitch);
++                }
++                if (guest_offset <= s->vga.vram_size) {
++                    uint8_t *bar1 = vmsvga_svga_vram_ptr(s);
++                    vmsvga3d_legacy_present_trace_rgb(
++                        "dma-bar1-destination", body->host.sid,
++                        observation,
++                        bar1 ? bar1 + guest_offset : NULL,
++                        s->vga.vram_size - (size_t)guest_offset,
++                        box->w, box->h, guest_pitch);
++                }
++            }
++        }
++    }
++
++    if (VMVGA_TRACE_LOCAL_ENABLED(VMVGA_TRACE_3D) && valid && surface &&
++        image && (body->host.sid == 8 || body->host.sid == 9)) {
++        unsigned observation = body->host.sid == 8 ?
++            ++meter_sid8_all_dma_observations :
++            ++meter_sid9_all_dma_observations;
++
++        if (observation <= 32) {
++            const SVGA3dCopyBox *box = box_count ? &boxes[0] : NULL;
++            fprintf(stderr,
++                    "VMVGA-METER-ALL-DMA sid=%u index=%u transfer=%u "
++                    "gmr=%u offset=%u boxes=%u valid=%u accel=%u "
++                    "box=%u,%u/%ux%u guest-xy=%u,%u\n",
++                    body->host.sid, observation, (unsigned)body->transfer,
++                    body->guest.ptr.gmrId, body->guest.ptr.offset, box_count,
++                    valid, (unsigned)accel, box ? box->x : 0,
++                    box ? box->y : 0, box ? box->w : 0,
++                    box ? box->h : 0, box ? box->srcx : 0,
++                    box ? box->srcy : 0);
++            if (box && box->x == 0 && box->y == 0 && box->srcx == 0 &&
++                box->srcy == 0 && box->w == image->size.width &&
++                box->h == image->size.height &&
++                (surface->format == SVGA3D_X8R8G8B8 ||
++                 surface->format == SVGA3D_A8R8G8B8)) {
++                vmsvga3d_legacy_present_trace_rgb(
++                    "all-dma-shadow", body->host.sid, observation,
++                    image->data, image->data_size, box->w, box->h,
++                    image->pitch);
++                if (body->transfer == SVGA3D_WRITE_HOST_VRAM &&
++                    surface->dxvk_surface) {
++                    VMSVGA3DSurfaceImage snapshot = *image;
++                    uint8_t *pixels = g_try_malloc(image->data_size);
++                    bool readback_ok = false;
++
++                    if (pixels) {
++                        snapshot.data = pixels;
++                        readback_ok = vmsvga3d_dxvk_readback_image(
++                            s->dxvk, surface->dxvk_surface,
++                            surface->format, 0, &snapshot);
++                    }
++                    fprintf(stderr,
++                            "VMVGA-METER-WRITE-READBACK sid=%u index=%u ok=%u\n",
++                            body->host.sid, observation, readback_ok);
++                    if (readback_ok) {
++                        vmsvga3d_legacy_present_trace_rgb(
++                            "after-write-gpu", body->host.sid,
++                            observation, pixels, image->data_size,
++                            box->w, box->h, image->pitch);
++                    }
++                    g_free(pixels);
++                }
++            }
++        }
++    }
++
++    if (VMVGA_TRACE_LOCAL_ENABLED(VMVGA_TRACE_3D) && valid && surface &&
++        image && body->transfer == SVGA3D_READ_HOST_VRAM &&
++        body->guest.ptr.gmrId != SVGA_GMR_FRAMEBUFFER && s->svga3d &&
++        s->svga3d->surfaces[9] != NULL &&
++        ++meter_guest_read_observations <= 64) {
++        const SVGA3dCopyBox *box = box_count ? &boxes[0] : NULL;
++        fprintf(stderr,
++                "VMVGA-METER-GUEST-READ index=%u sid=%u format=%u gmr=%u "
++                "surface=%ux%u boxes=%u valid=%u accel=%u "
++                "box=%u,%u/%ux%u\n",
++                meter_guest_read_observations, body->host.sid,
++                (unsigned)surface->format, body->guest.ptr.gmrId,
++                image->size.width, image->size.height,
++                box_count, valid, (unsigned)accel,
++                box ? box->x : 0, box ? box->y : 0,
++                box ? box->w : 0, box ? box->h : 0);
++        if (box && box->x == 0 && box->y == 0 &&
++            box->w == image->size.width && box->h == image->size.height &&
++            image->size.width <= 1024 && image->size.height <= 1024 &&
++            (surface->format == SVGA3D_X8R8G8B8 ||
++             surface->format == SVGA3D_A8R8G8B8)) {
++            vmsvga3d_legacy_present_trace_rgb(
++                "guest-read-shadow", body->host.sid,
++                meter_guest_read_observations, image->data,
++                image->data_size, image->size.width,
++                image->size.height, image->pitch);
++        }
++    }
++
+     vmsvga3d_fifo_release_payload(s, payload);
+     return true;
+ }
+diff --git a/hw/display/vmware_vga_vgpu9.c b/hw/display/vmware_vga_vgpu9.c
+index a29dccf..af7252e 100644
+--- a/hw/display/vmware_vga_vgpu9.c
++++ b/hw/display/vmware_vga_vgpu9.c
+@@ -4246,6 +4246,156 @@ out:
+                                       SVGA3D_SHADERTYPE_MIN],
+                 context->bound_shader[SVGA3D_SHADERTYPE_PS -
+                                       SVGA3D_SHADERTYPE_MIN]);
++        if (cid == 2) {
++            static bool meter_vertex_summary_done;
++            fprintf(stderr,
++                    "VMVGA-METER-DRAW-STATE cid=%u viewport=%u,%u/%ux%u "
++                    "viewport_valid=%u scissor=%u,%u/%ux%u "
++                    "scissor_valid=%u decls=%u range0_type=%u "
++                    "range0_primitives=%u\n",
++                    cid, context->viewport.x, context->viewport.y,
++                    context->viewport.w, context->viewport.h,
++                    context->viewport_valid, context->scissor.x,
++                    context->scissor.y, context->scissor.w,
++                    context->scissor.h, context->scissor_valid,
++                    vertex_decl_count,
++                    range_count ? (unsigned)ranges[0].primType : 0,
++                    range_count ? ranges[0].primitiveCount : 0);
++            fprintf(stderr,
++                    "VMVGA-METER-DRAW-FIXED cid=%u "
++                    "z=%u:%u zwrite=%u:%u zfunc=%u:%u "
++                    "cull=%u:%u scissortest=%u:%u "
++                    "colorwrite=%u:%u blend=%u:%u alpha=%u:%u "
++                    "texture0=%u:%u texture1=%u:%u "
++                    "vertex_sid=%u vertex_offset=%u vertex_stride=%u\n",
++                    cid,
++                    context->render_state[SVGA3D_RS_ZENABLE].valid,
++                    context->render_state[SVGA3D_RS_ZENABLE].value,
++                    context->render_state[SVGA3D_RS_ZWRITEENABLE].valid,
++                    context->render_state[SVGA3D_RS_ZWRITEENABLE].value,
++                    context->render_state[SVGA3D_RS_ZFUNC].valid,
++                    context->render_state[SVGA3D_RS_ZFUNC].value,
++                    context->render_state[SVGA3D_RS_CULLMODE].valid,
++                    context->render_state[SVGA3D_RS_CULLMODE].value,
++                    context->render_state[SVGA3D_RS_SCISSORTESTENABLE].valid,
++                    context->render_state[SVGA3D_RS_SCISSORTESTENABLE].value,
++                    context->render_state[SVGA3D_RS_COLORWRITEENABLE].valid,
++                    context->render_state[SVGA3D_RS_COLORWRITEENABLE].value,
++                    context->render_state[SVGA3D_RS_BLENDENABLE].valid,
++                    context->render_state[SVGA3D_RS_BLENDENABLE].value,
++                    context->render_state[SVGA3D_RS_ALPHATESTENABLE].valid,
++                    context->render_state[SVGA3D_RS_ALPHATESTENABLE].value,
++                    context->texture_state[0][SVGA3D_TS_BIND_TEXTURE].valid,
++                    context->texture_state[0][SVGA3D_TS_BIND_TEXTURE].value,
++                    context->texture_state[1][SVGA3D_TS_BIND_TEXTURE].valid,
++                    context->texture_state[1][SVGA3D_TS_BIND_TEXTURE].value,
++                    vertex_decls[0].array.surfaceId,
++                    vertex_decls[0].array.offset,
++                    vertex_decls[0].array.stride);
++            if (!meter_vertex_summary_done && range_count == 1 &&
++                vertex_decl_count == 1 &&
++                ranges[0].indexArray.surfaceId == SVGA3D_INVALID_ID &&
++                ranges[0].indexBias >= 0 &&
++                vertex_decls[0].identity.type == SVGA3D_DECLTYPE_FLOAT3 &&
++                vertex_decls[0].array.stride >= 12 &&
++                vertex_decls[0].array.surfaceId < SVGA3D_MAX_SURFACE_IDS) {
++                VMSVGA3DSurface *vertices = s->svga3d->surfaces[
++                    vertex_decls[0].array.surfaceId];
++                VMSVGA3DSurfaceImage *vertex_image =
++                    vertices && vertices->mip_count ? &vertices->mips[0] : NULL;
++                uint64_t start = (uint64_t)vertex_decls[0].array.offset +
++                    (uint64_t)ranges[0].indexBias *
++                    vertex_decls[0].array.stride;
++                uint64_t span = 3u * vertex_decls[0].array.stride + 12u;
++
++                if (vertex_image && vertex_image->data &&
++                    start <= vertex_image->data_size &&
++                    span <= vertex_image->data_size - start) {
++                    float xy[4][2];
++                    float min_x, max_x, min_y, max_y;
++                    float area0, area1;
++                    unsigned vertex;
++
++                    for (vertex = 0; vertex < 4; vertex++) {
++                        const uint8_t *point = vertex_image->data + start +
++                            (uint64_t)vertex * vertex_decls[0].array.stride;
++                        memcpy(&xy[vertex][0], point, sizeof(float));
++                        memcpy(&xy[vertex][1], point + sizeof(float),
++                               sizeof(float));
++                    }
++                    min_x = max_x = xy[0][0];
++                    min_y = max_y = xy[0][1];
++                    for (vertex = 1; vertex < 4; vertex++) {
++                        if (xy[vertex][0] < min_x) min_x = xy[vertex][0];
++                        if (xy[vertex][0] > max_x) max_x = xy[vertex][0];
++                        if (xy[vertex][1] < min_y) min_y = xy[vertex][1];
++                        if (xy[vertex][1] > max_y) max_y = xy[vertex][1];
++                    }
++                    area0 = (xy[1][0] - xy[0][0]) *
++                        (xy[2][1] - xy[0][1]) -
++                        (xy[1][1] - xy[0][1]) *
++                        (xy[2][0] - xy[0][0]);
++                    area1 = (xy[2][0] - xy[1][0]) *
++                        (xy[3][1] - xy[1][1]) -
++                        (xy[2][1] - xy[1][1]) *
++                        (xy[3][0] - xy[1][0]);
++                    fprintf(stderr,
++                            "VMVGA-METER-VERTEX-SUMMARY cid=2 "
++                            "usage=%u type=%u start=%llu "
++                            "x=%g..%g y=%g..%g area=%g,%g\n",
++                            (unsigned)vertex_decls[0].identity.usage,
++                            (unsigned)vertex_decls[0].identity.type,
++                            (unsigned long long)start,
++                            (double)min_x, (double)max_x,
++                            (double)min_y, (double)max_y,
++                            (double)area0, (double)area1);
++                    meter_vertex_summary_done = true;
++                }
++            }
++        }
++    }
++
++    if (trace && success && s->svga3d != NULL) {
++        static unsigned meter_draw_observations;
++        uint32_t sid = context->render_targets[SVGA3D_RT_COLOR0].sid;
++
++        if ((sid == 8 || sid == 9) &&
++            sid < SVGA3D_MAX_SURFACE_IDS &&
++            meter_draw_observations < 8) {
++            VMSVGA3DSurface *target = s->svga3d->surfaces[sid];
++            VMSVGA3DSurfaceImage *image = target && target->mip_count ?
++                &target->mips[0] : NULL;
++
++            meter_draw_observations++;
++            if (target && image && target->dxvk_surface &&
++                (target->format == SVGA3D_X8R8G8B8 ||
++                 target->format == SVGA3D_A8R8G8B8) &&
++                image->data_size > 0 && image->data_size <= 4 * 1024 * 1024) {
++                VMSVGA3DSurfaceImage snapshot = *image;
++                uint8_t *pixels = g_try_malloc(image->data_size);
++                bool readback_ok = false;
++
++                if (pixels) {
++                    snapshot.data = pixels;
++                    readback_ok = vmsvga3d_dxvk_readback_image(
++                        s->dxvk, target->dxvk_surface, target->format,
++                        0, &snapshot);
++                }
++                fprintf(stderr,
++                        "VMVGA-METER-DRAW-READBACK index=%u cid=%u sid=%u "
++                        "ok=%u size=%ux%u\n",
++                        meter_draw_observations, cid, sid, readback_ok,
++                        image->size.width, image->size.height);
++                if (readback_ok) {
++                    vmsvga3d_legacy_present_trace_rgb(
++                        "after-d3d9-draw", sid,
++                        meter_draw_observations, pixels,
++                        image->data_size, image->size.width,
++                        image->size.height, image->pitch);
++                }
++                g_free(pixels);
++            }
++        }
+     }
+ 
+     return success ? VMSVGA3D_D3D9_ACCEL_COMPLETE
+@@ -5097,9 +5247,22 @@ VMSVGA3DD3D9AccelResult vmsvga3d_d3d9_runtime_surface_dma(
+     }
+ 
+     if (command->transfer == SVGA3D_READ_HOST_VRAM) {
+-        if (!info.resident ||
+-            !vmsvga3d_dxvk_readback_image(s->dxvk, surface->dxvk_surface, surface->format, level,
+-                                           image)) {
++        bool readback_ok = info.resident &&
++            vmsvga3d_dxvk_readback_image(s->dxvk, surface->dxvk_surface,
++                                         surface->format, level, image);
++
++        if (VMVGA_TRACE_LOCAL_ENABLED(VMVGA_TRACE_3D) &&
++            command->guest.ptr.gmrId == SVGA_GMR_FRAMEBUFFER) {
++            static unsigned readback_observations;
++            if (readback_observations++ < 16) {
++                fprintf(stderr,
++                        "VMVGA-METER-DMA-READBACK sid=%u resident=%u ok=%u "
++                        "boxes=%u\n",
++                        command->host.sid, info.resident, readback_ok,
++                        box_count);
++            }
++        }
++        if (!readback_ok) {
+             return info.resident ? VMSVGA3D_D3D9_ACCEL_FAILED
+                                  : VMSVGA3D_D3D9_ACCEL_UNAVAILABLE;
+         }
+diff --git a/hw/i2c/Kconfig b/hw/i2c/Kconfig
+index 0766130..5afc0e7 100644
+--- a/hw/i2c/Kconfig
++++ b/hw/i2c/Kconfig
+@@ -23,6 +23,11 @@ config DESIGNWARE_I2C
+     select REGISTER
+     select I2C
+ 
++config INTEL_APL_I2C_PCI
++    bool
++    select DESIGNWARE_I2C
++    select PCI
++
+ config ACPI_SMBUS
+     bool
+     select SMBUS
+diff --git a/hw/i2c/intel-apl-i2c-pci.c b/hw/i2c/intel-apl-i2c-pci.c
+new file mode 100644
+index 0000000..c5a21d0
+--- /dev/null
++++ b/hw/i2c/intel-apl-i2c-pci.c
+@@ -0,0 +1,201 @@
++/*
++ * GR86 emulator-only Apollo Lake LPSS I2C PCI wrapper.
++ *
++ * This exposes QEMU's existing DesignWare I2C controller at the PCI address
++ * and BAR layout expected by the unchanged A14 QNX i2c-baytrail driver.
++ * No car firmware or DesignWare controller implementation is modified.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include "qapi/error.h"
++#include "hw/i2c/designware_i2c.h"
++#include "hw/pci/pci_device.h"
++#include "hw/pci/pci_ids.h"
++#include "hw/core/sysbus.h"
++#include "qemu/log.h"
++#include "qom/object.h"
++
++#define TYPE_INTEL_APL_I2C_PCI "intel-apl-i2c-pci"
++OBJECT_DECLARE_SIMPLE_TYPE(IntelAplI2CState, INTEL_APL_I2C_PCI)
++
++#define APL_I2C_BAR_SIZE       0x1000
++#define APL_LPSS_PRIV_OFFSET   0x200
++#define APL_LPSS_PRIV_SIZE     0x100
++#define APL_LPSS_IDMA_OFFSET   0x800
++#define APL_LPSS_IDMA_SIZE     0x800
++#define APL_LPSS_RESETS        0x04
++#define APL_LPSS_RESETS_FUNC   0x03
++#define APL_LPSS_CAPS          0xfc
++#define APL_LPSS_CAPS_NO_IDMA  0x100
++
++struct IntelAplI2CState {
++    PCIDevice parent_obj;
++    DesignWareI2CState core;
++    MemoryRegion bar0;
++    MemoryRegion lpss_private;
++    MemoryRegion lpss_idma;
++    qemu_irq irq;
++    uint32_t resets;
++};
++
++/*
++ * Intel LPSS register meanings are documented by Linux intel-lpss.c:
++ * private RESET +0x04 has function-release bits 0 and 1; CAPS +0xfc bit 8
++ * means no iDMA, and bits 7:4 equal zero for I2C.  This virtual device
++ * implements only the PIO controller, so the no-iDMA capability is honest.
++ */
++static uint64_t apl_lpss_private_read(void *opaque, hwaddr addr,
++                                      unsigned int size)
++{
++    IntelAplI2CState *s = opaque;
++
++    switch (addr) {
++    case APL_LPSS_RESETS:
++        return s->resets;
++    case APL_LPSS_CAPS:
++        return APL_LPSS_CAPS_NO_IDMA;
++    default:
++        qemu_log_mask(LOG_UNIMP, "%s: LPSS private read 0x%" HWADDR_PRIx
++                      " size %u\n", TYPE_INTEL_APL_I2C_PCI, addr, size);
++        return 0;
++    }
++}
++
++static void apl_lpss_private_write(void *opaque, hwaddr addr, uint64_t value,
++                                   unsigned int size)
++{
++    IntelAplI2CState *s = opaque;
++
++    if (addr == APL_LPSS_RESETS) {
++        s->resets = value & 0x7;
++        return;
++    }
++    qemu_log_mask(LOG_UNIMP, "%s: LPSS private write 0x%" HWADDR_PRIx
++                  " size %u\n", TYPE_INTEL_APL_I2C_PCI, addr, size);
++}
++
++static const MemoryRegionOps apl_lpss_private_ops = {
++    .read = apl_lpss_private_read,
++    .write = apl_lpss_private_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = { .min_access_size = 4, .max_access_size = 4 },
++};
++
++static uint64_t apl_lpss_idma_read(void *opaque, hwaddr addr,
++                                   unsigned int size)
++{
++    qemu_log_mask(LOG_UNIMP, "%s: absent iDMA read 0x%" HWADDR_PRIx
++                  " size %u\n", TYPE_INTEL_APL_I2C_PCI, addr, size);
++    return 0;
++}
++
++static void apl_lpss_idma_write(void *opaque, hwaddr addr, uint64_t value,
++                                unsigned int size)
++{
++    qemu_log_mask(LOG_UNIMP, "%s: absent iDMA write 0x%" HWADDR_PRIx
++                  " size %u\n", TYPE_INTEL_APL_I2C_PCI, addr, size);
++}
++
++static const MemoryRegionOps apl_lpss_idma_ops = {
++    .read = apl_lpss_idma_read,
++    .write = apl_lpss_idma_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = { .min_access_size = 4, .max_access_size = 4 },
++};
++
++static void apl_i2c_pci_realize(PCIDevice *pdev, Error **errp)
++{
++    IntelAplI2CState *s = INTEL_APL_I2C_PCI(pdev);
++    SysBusDevice *child = SYS_BUS_DEVICE(&s->core);
++
++    if (!sysbus_realize(child, errp)) {
++        return;
++    }
++
++    /* The DesignWare core owns 0x000..0x0ff; LPSS owns 0x200 and 0x800. */
++    memory_region_init(&s->bar0, OBJECT(s), "apl-i2c-bar0",
++                       APL_I2C_BAR_SIZE);
++    memory_region_add_subregion(&s->bar0, 0,
++                                sysbus_mmio_get_region(child, 0));
++    memory_region_init_io(&s->lpss_private, OBJECT(s), &apl_lpss_private_ops,
++                          s, "apl-i2c-lpss-private", APL_LPSS_PRIV_SIZE);
++    memory_region_add_subregion_overlap(&s->bar0, APL_LPSS_PRIV_OFFSET,
++                                        &s->lpss_private, 1);
++    memory_region_init_io(&s->lpss_idma, OBJECT(s), &apl_lpss_idma_ops,
++                          s, "apl-i2c-lpss-idma", APL_LPSS_IDMA_SIZE);
++    memory_region_add_subregion_overlap(&s->bar0, APL_LPSS_IDMA_OFFSET,
++                                        &s->lpss_idma, 1);
++
++    pdev->config[PCI_INTERRUPT_PIN] = 1;
++    s->irq = pci_allocate_irq(pdev);
++    sysbus_connect_irq(child, 0, s->irq);
++    pci_register_bar(pdev, 0, PCI_BASE_ADDRESS_SPACE_MEMORY, &s->bar0);
++    s->resets = APL_LPSS_RESETS_FUNC;
++}
++
++static void apl_i2c_pci_exit(PCIDevice *pdev)
++{
++    IntelAplI2CState *s = INTEL_APL_I2C_PCI(pdev);
++
++    qdev_unrealize(DEVICE(&s->core));
++    qemu_free_irq(s->irq);
++}
++
++static void apl_i2c_pci_instance_init(Object *obj)
++{
++    IntelAplI2CState *s = INTEL_APL_I2C_PCI(obj);
++
++    object_initialize_child(obj, "designware", &s->core,
++                            TYPE_DESIGNWARE_I2C);
++}
++
++static void apl_i2c_pci_class_init(ObjectClass *klass, const void *data)
++{
++    PCIDeviceClass *pc = PCI_DEVICE_CLASS(klass);
++
++    pc->realize = apl_i2c_pci_realize;
++    pc->exit = apl_i2c_pci_exit;
++    pc->vendor_id = PCI_VENDOR_ID_INTEL;
++    pc->class_id = 0x1180; /* APL 5AB6 PCI CC_118000: signal processing. */
++}
++
++#define APL_I2C_PCI_VARIANT(_id) \
++    static void apl_i2c_##_id##_class_init(ObjectClass *klass, \
++                                            const void *data) \
++    { \
++        PCI_DEVICE_CLASS(klass)->device_id = 0x##_id; \
++    }
++
++APL_I2C_PCI_VARIANT(5ab2)
++APL_I2C_PCI_VARIANT(5ab4)
++APL_I2C_PCI_VARIANT(5ab6)
++APL_I2C_PCI_VARIANT(5ab8)
++
++static const TypeInfo apl_i2c_pci_types[] = {
++    {
++        .name = TYPE_INTEL_APL_I2C_PCI,
++        .parent = TYPE_PCI_DEVICE,
++        .instance_size = sizeof(IntelAplI2CState),
++        .instance_init = apl_i2c_pci_instance_init,
++        .class_init = apl_i2c_pci_class_init,
++        .abstract = true,
++        .interfaces = (const InterfaceInfo[]) {
++            { INTERFACE_CONVENTIONAL_PCI_DEVICE },
++            { },
++        },
++    },
++#define APL_I2C_TYPE(_id) { \
++        .name = "intel-apl-i2c-" #_id, \
++        .parent = TYPE_INTEL_APL_I2C_PCI, \
++        .class_init = apl_i2c_##_id##_class_init, \
++    }
++    APL_I2C_TYPE(5ab2),
++    APL_I2C_TYPE(5ab4),
++    APL_I2C_TYPE(5ab6),
++    APL_I2C_TYPE(5ab8),
++#undef APL_I2C_TYPE
++};
++
++DEFINE_TYPES(apl_i2c_pci_types)
+diff --git a/hw/i2c/meson.build b/hw/i2c/meson.build
+index 88aea35..e7e5615 100644
+--- a/hw/i2c/meson.build
++++ b/hw/i2c/meson.build
+@@ -12,6 +12,7 @@ i2c_ss.add(when: 'CONFIG_ALLWINNER_I2C', if_true: files('allwinner-i2c.c'))
+ i2c_ss.add(when: 'CONFIG_NRF51_SOC', if_true: files('microbit_i2c.c'))
+ i2c_ss.add(when: 'CONFIG_NPCM7XX', if_true: files('npcm7xx_smbus.c'))
+ i2c_ss.add(when: 'CONFIG_DESIGNWARE_I2C', if_true: files('designware_i2c.c'))
++i2c_ss.add(when: 'CONFIG_INTEL_APL_I2C_PCI', if_true: files('intel-apl-i2c-pci.c'))
+ i2c_ss.add(when: 'CONFIG_SMBUS_EEPROM', if_true: files('smbus_eeprom.c'))
+ i2c_ss.add(when: 'CONFIG_ARM_SBCON_I2C', if_true: files('arm_sbcon_i2c.c'))
+ i2c_ss.add(when: 'CONFIG_OMAP', if_true: files('omap_i2c.c'))
+diff --git a/hw/i386/Kconfig b/hw/i386/Kconfig
+index e27d881..89c7c56 100644
+--- a/hw/i386/Kconfig
++++ b/hw/i386/Kconfig
+@@ -59,6 +59,8 @@ config PC_PCI
+     select APIC
+     select IOAPIC
+     select PC
++    select INTEL_APL_I2C_PCI
++    select SSI
+ 
+ config PC_ACPI
+     bool
+diff --git a/hw/i386/acpi-common.c b/hw/i386/acpi-common.c
+index 7bd0806..8adc49b 100644
+--- a/hw/i386/acpi-common.c
++++ b/hw/i386/acpi-common.c
+@@ -31,6 +31,7 @@
+ 
+ #include "acpi-build.h"
+ #include "acpi-common.h"
++#include "madt_layout.h"
+ 
+ void pc_madt_cpu_entry(int uid, const CPUArchIdList *apic_ids,
+                        GArray *entry, bool force_enabled)
+@@ -98,6 +99,7 @@ void acpi_build_madt(GArray *table_data, BIOSLinker *linker,
+ {
+     int i;
+     bool x2apic_mode = false;
++    size_t gr86_first;
+     MachineClass *mc = MACHINE_GET_CLASS(x86ms);
+     X86MachineClass *x86mc = X86_MACHINE_GET_CLASS(x86ms);
+     const CPUArchIdList *apic_ids = mc->possible_cpu_arch_ids(MACHINE(x86ms));
+@@ -111,6 +113,7 @@ void acpi_build_madt(GArray *table_data, BIOSLinker *linker,
+     build_append_int_noprefix(table_data,
+                               x86ms->pic != ON_OFF_AUTO_OFF ? 1 : 0 , 4);
+ 
++    gr86_first = table_data->len;
+     for (i = 0; i < apic_ids->len; i++) {
+         pc_madt_cpu_entry(i, apic_ids, table_data, false);
+         if (apic_ids->cpus[i].arch_id > 254) {
+@@ -160,6 +163,18 @@ void acpi_build_madt(GArray *table_data, BIOSLinker *linker,
+         build_append_int_noprefix(table_data, 1 /* ACPI_LINT1 */, 1);
+     }
+ 
++    if (object_resolve_type_unambiguous("intel-apl-sdhci", NULL)) {
++        bool reordered = apic_ids->len == 4 && !x2apic_mode &&
++            !x86ms->ioapic2 && x86ms->pic != ON_OFF_AUTO_OFF &&
++            x86mc->apic_xrupt_override &&
++            x86ms->pci_irq_mask == ACPI_BUILD_PCI_IRQS &&
++            object_resolve_type_unambiguous("i440FX", NULL) &&
++            object_resolve_type_unambiguous("PIIX3", NULL) &&
++            gr86_madt_layout((uint8_t *)table_data->data + gr86_first,
++                             table_data->len - gr86_first);
++        fprintf(stderr, "GR86_MADT reordered=%u\n", (unsigned)reordered);
++    }
++
+     acpi_table_end(linker, &table);
+ }
+ 
+diff --git a/hw/i386/madt_layout.h b/hw/i386/madt_layout.h
+new file mode 100644
+index 0000000..c01891c
+--- /dev/null
++++ b/hw/i386/madt_layout.h
+@@ -0,0 +1,44 @@
++/* Opt-in emulator build only. Permute QEMU's own complete records after
++ * generation and before its normal table finalization. No fields are edited. */
++#ifndef GR86_MADT_LAYOUT_H
++#define GR86_MADT_LAYOUT_H
++
++static bool gr86_madt_layout(uint8_t *entries, size_t len)
++{
++    /* Exact stock 4-CPU, 1-I/O-APIC layout. Used for comparison only.
++     * The resulting records are taken exclusively from the original table. */
++    static const uint8_t expected[] = {
++        0, 8, 0, 0, 1, 0, 0, 0,
++        0, 8, 1, 1, 1, 0, 0, 0,
++        0, 8, 2, 2, 1, 0, 0, 0,
++        0, 8, 3, 3, 1, 0, 0, 0,
++        1, 12, 0, 0, 0, 0, 0xc0, 0xfe, 0, 0, 0, 0,
++        2, 10, 0, 0,  2,  0, 0, 0, 0, 0,
++        2, 10, 0, 5,  5,  0, 0, 0, 13, 0,
++        2, 10, 0, 9,  9,  0, 0, 0, 13, 0,
++        2, 10, 0, 10, 10, 0, 0, 0, 13, 0,
++        2, 10, 0, 11, 11, 0, 0, 0, 13, 0,
++        4, 6, 0xff, 0, 0, 1,
++    };
++    uint8_t original[sizeof(expected)];
++    size_t cursor = 0;
++    unsigned i;
++
++    if (len != sizeof(expected) || memcmp(entries, expected, sizeof(expected))) {
++        return false;
++    }
++    memcpy(original, entries, sizeof(original));
++    /* Preserve CPU, I/O APIC and override order within each group. Separate
++     * adjacent overrides with existing records for the FHI MADT iterator.
++     * The final local-APIC NMI is already at its intended position. */
++    for (i = 0; i < 5; ++i) {
++        size_t n = i < 4 ? 8 : 12;
++        memcpy(entries + cursor, original + i * 8, n);
++        cursor += n;
++        memcpy(entries + cursor, original + 44 + i * 10, 10);
++        cursor += 10;
++    }
++    return true;
++}
++
++#endif
+diff --git a/hw/i386/pc_piix.c b/hw/i386/pc_piix.c
+index 0a911ce..b902146 100644
+--- a/hw/i386/pc_piix.c
++++ b/hw/i386/pc_piix.c
+@@ -29,6 +29,7 @@
+ #include "hw/char/parallel-isa.h"
+ #include "hw/i386/x86.h"
+ #include "hw/i386/pc.h"
++#include "hw/i386/intel_iommu.h"
+ #include "hw/i386/apic.h"
+ #include "hw/pci-host/i440fx.h"
+ #include "hw/southbridge/piix.h"
+@@ -414,6 +415,7 @@ static void pc_i440fx_machine_options(MachineClass *m)
+     m->default_nic = "e1000";
+     m->no_floppy = !module_object_class_by_name(TYPE_ISA_FDC);
+     m->no_parallel = !module_object_class_by_name(TYPE_ISA_PARALLEL);
++    machine_class_allow_dynamic_sysbus_dev(m, TYPE_INTEL_IOMMU_DEVICE);
+     machine_class_allow_dynamic_sysbus_dev(m, TYPE_RAMFB_DEVICE);
+     machine_class_allow_dynamic_sysbus_dev(m, TYPE_VMBUS_BRIDGE);
+     machine_class_allow_dynamic_sysbus_dev(m, TYPE_UEFI_VARS_X64);
+diff --git a/hw/intc/apic.c b/hw/intc/apic.c
+index 74e25c6..9f12816 100644
+--- a/hw/intc/apic.c
++++ b/hw/intc/apic.c
+@@ -17,6 +17,7 @@
+  * License along with this library; if not, see <http://www.gnu.org/licenses/>
+  */
+ #include "qemu/osdep.h"
++#include "gr86/irq_api.h"
+ #include "qemu/thread.h"
+ #include "qemu/error-report.h"
+ #include "hw/i386/apic_internal.h"
+@@ -730,6 +731,9 @@ int apic_get_interrupt(APICCommonState *s)
+     }
+     apic_reset_bit(s->irr, intno);
+     apic_set_bit(s->isr, intno);
++    if (unlikely(intno == gr86_irq_vector)) {
++        gr86_irq_taken();
++    }
+     apic_sync_vapic(s, SYNC_TO_VAPIC);
+ 
+     apic_update_irq(s);
+diff --git a/hw/intc/ioapic.c b/hw/intc/ioapic.c
+index 1b3f1e8..562a195 100644
+--- a/hw/intc/ioapic.c
++++ b/hw/intc/ioapic.c
+@@ -21,6 +21,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "gr86/irq_api.h"
+ #include "qapi/error.h"
+ #include "monitor/monitor.h"
+ #include "hw/i386/apic.h"
+@@ -141,6 +142,9 @@ static void ioapic_service(IOAPICCommonState *s)
+                  * the IOAPIC message into a MSI one, and its
+                  * address space will decide whether we need a
+                  * translation. */
++                if (unlikely(i == gr86_irq_gsi)) {
++                    gr86_irq_post(info.vector);
++                }
+                 address_space_stl_le(ioapic_as, info.addr, info.data,
+                                      MEMTXATTRS_UNSPECIFIED, NULL);
+             }
+@@ -174,6 +178,14 @@ static void ioapic_set_irq(void *opaque, int vector, int level)
+         uint32_t mask = 1 << vector;
+         uint64_t entry = s->ioredtbl[vector];
+ 
++        if (unlikely(gr86_irq_dispatch && level && vector == gr86_irq_gsi)) {
++            gr86_irq_input(entry & IOAPIC_VECTOR_MASK,
++                           (entry & IOAPIC_LVT_TRIGGER_MODE) != 0,
++                           (entry & IOAPIC_LVT_MASKED) != 0,
++                           (entry & IOAPIC_LVT_REMOTE_IRR) != 0,
++                           (s->irr & mask) != 0);
++        }
++
+         if (((entry >> IOAPIC_LVT_TRIGGER_MODE_SHIFT) & 1) ==
+             IOAPIC_TRIGGER_LEVEL) {
+             /* level triggered */
+@@ -271,6 +283,9 @@ void ioapic_eoi_broadcast(int vector)
+                 continue;
+             }
+ 
++            if (unlikely(n == gr86_irq_gsi && vector == gr86_irq_vector)) {
++                gr86_irq_eoi((entry & IOAPIC_LVT_MASKED) != 0);
++            }
+             trace_ioapic_clear_remote_irr(n, vector);
+             s->ioredtbl[n] = entry & ~IOAPIC_LVT_REMOTE_IRR;
+ 
+@@ -288,6 +303,9 @@ void ioapic_eoi_broadcast(int vector)
+                     timer_mod_anticipate(s->delayed_ioapic_service_timer,
+                                          qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
+                                          NANOSECONDS_PER_SECOND / 100);
++                    if (unlikely(n == gr86_irq_gsi && vector == gr86_irq_vector)) {
++                        gr86_irq_deferred();
++                    }
+                     trace_ioapic_eoi_delayed_reassert(n);
+                 } else {
+                     ioapic_service(s);
+@@ -412,6 +430,9 @@ ioapic_mem_write(void *opaque, hwaddr addr, uint64_t val,
+                 s->ioredtbl[index] |= ro_bits;
+                 s->irq_eoi[index] = 0;
+                 ioapic_fix_edge_remote_irr(&s->ioredtbl[index]);
++                if (unlikely((int)index == gr86_irq_gsi)) {
++                    gr86_irq_mask((s->ioredtbl[index] & IOAPIC_LVT_MASKED) != 0);
++                }
+                 ioapic_update_kvm_routes(s);
+                 ioapic_service(s);
+             }
+diff --git a/hw/isa/piix.c b/hw/isa/piix.c
+index 31fa53e..aa7f81f 100644
+--- a/hw/isa/piix.c
++++ b/hw/isa/piix.c
+@@ -24,6 +24,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "gr86/irq_api.h"
+ #include "qemu/range.h"
+ #include "qapi/error.h"
+ #include "hw/dma/i8257.h"
+@@ -70,6 +71,10 @@ static void piix_set_pci_irq_level(PIIXState *s, int pirq, int level)
+         return;
+     }
+ 
++    if (unlikely(gr86_irq_dispatch && level)) {
++        unsigned prior = (s->pic_levels >> (pic_irq * PIIX_NUM_PIRQS)) & 15;
++        gr86_irq_route(pirq, pic_irq, (prior & (1U << pirq)) != 0, prior != 0);
++    }
+     piix_set_pci_irq_level_internal(s, pirq, level);
+ 
+     piix_set_irq_pic(s, pic_irq);
+diff --git a/hw/sd/emmc_batch.h b/hw/sd/emmc_batch.h
+new file mode 100644
+index 0000000..b7fa1c3
+--- /dev/null
++++ b/hw/sd/emmc_batch.h
+@@ -0,0 +1,22 @@
++/* Passive speed experiment for the local 1 GiB, user-area-only eMMC.
++ * Called after the original per-sector validity and write-protection tests.
++ * Retain byte callbacks for traced data so trace granularity is unchanged. */
++#ifndef GR86_EMMC_BATCH_H
++#define GR86_EMMC_BATCH_H
++
++static inline size_t gr86_emmc_span(SDState *sd, size_t offered, uint32_t len)
++{
++    if (offered <= 1 || len != 512 || sd->blk_len != len ||
++        sizeof(sd->data) != len || sd->data_offset >= len ||
++        !sd_is_emmc(sd) || sd->size != GiB ||
++        sd->boot_part_size || sd->rpmb_part_size ||
++        (sd->ext_csd[EXT_CSD_PART_CONFIG] & EXT_CSD_PART_CONFIG_ACC_MASK) !=
++        EXT_CSD_PART_CONFIG_ACC_DEFAULT ||
++        trace_event_get_state_backends(TRACE_SDCARD_READ_DATA) ||
++        trace_event_get_state_backends(TRACE_SDCARD_WRITE_DATA)) {
++        return 1;
++    }
++    return MIN(offered, len - sd->data_offset);
++}
++
++#endif
+diff --git a/hw/sd/emmc_trace.h b/hw/sd/emmc_trace.h
+new file mode 100644
+index 0000000..f4c2417
+--- /dev/null
++++ b/hw/sd/emmc_trace.h
+@@ -0,0 +1,75 @@
++/* One local APL controller in the private, non-migrating test guest.
++ * MMIO, lifecycle and this main-loop timer run under the QEMU BQL.
++ * Nothing in this observer accesses a command argument, data or response. */
++#ifndef GR86_EMMC_TRACE_H
++#define GR86_EMMC_TRACE_H
++#include "stop_api.h"
++
++typedef struct Gr86EmmcTrace {
++    SDHCIState *controller;
++    QEMUTimer *timer;
++    uint64_t cmd18;
++    uint64_t cmd25;
++} Gr86EmmcTrace;
++
++static Gr86EmmcTrace gr86_emmc;
++#include "status_observe.h"
++
++static void gr86_emmc_report(void *opaque)
++{
++    const Gr86EmmcTrace *t = opaque;
++    fprintf(stderr, "GR86_EMMC cmd18=%" PRIu64 " cmd25=%" PRIu64 "\n",
++            t->cmd18, t->cmd25);
++    gr86_stop_report();
++    gr86_status_flush();
++}
++
++static void gr86_emmc_start(SDHCIState *s)
++{
++    if (gr86_emmc.controller ||
++        !object_dynamic_cast(OBJECT(s), "intel-apl-sdhci")) {
++        return;
++    }
++    gr86_emmc = (Gr86EmmcTrace){ .controller = s };
++    gr86_stop_reset();
++    gr86_status = (Gr86Status){0};
++    gr86_emmc.timer = timer_new_ms(QEMU_CLOCK_REALTIME, gr86_emmc_report,
++                                   &gr86_emmc);
++    gr86_emmc_report(&gr86_emmc);
++}
++
++static void gr86_emmc_stop(SDHCIState *s)
++{
++    if (s == gr86_emmc.controller) {
++        timer_free(gr86_emmc.timer);
++        gr86_status_next(s, 0);
++        gr86_emmc_report(&gr86_emmc);
++        gr86_emmc = (Gr86EmmcTrace){0};
++    }
++}
++
++static void gr86_emmc_request(SDHCIState *s, uint8_t cmd)
++{
++    Gr86EmmcTrace *t = &gr86_emmc;
++    if (s != t->controller || (cmd != 18 && cmd != 25)) {
++        return;
++    }
++    if (cmd == 18) {
++        ++t->cmd18;
++    } else {
++        ++t->cmd25;
++    }
++    if (!timer_pending(t->timer)) {
++        timer_mod(t->timer, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 250);
++    }
++}
++
++static void gr86_emmc_timeout(SDHCIState *s, uint8_t cmd)
++{
++    if (s == gr86_emmc.controller) {
++        fprintf(stderr, "GR86_EMMC timeout_cmd=%u\n", (unsigned)cmd);
++        gr86_status_flush();
++    }
++}
++
++#endif
+diff --git a/hw/sd/irq_observe.h b/hw/sd/irq_observe.h
+new file mode 100644
+index 0000000..eeee638
+--- /dev/null
++++ b/hw/sd/irq_observe.h
+@@ -0,0 +1,145 @@
++/* Loaded into only sdhci.c. Its private row is part of the handshake ring.
++ * Retain one record through first W1C, reset, line drop or the next command,
++ * whichever comes first. Count only the corresponding PIIX pin/vector.
++ * Later observations on a shared line do not identify the originating device. */
++#ifndef GR86_IRQ_OBSERVE_H
++#define GR86_IRQ_OBSERVE_H
++
++#include "gr86/irq_api.h"
++
++typedef struct Gr86IRQ {
++    unsigned armed, pci_slot, disabled, held, routed, pirq, irq;
++    unsigned same_pirq, shared_irq, input, vector, level, masked, remote, pending;
++    unsigned mask, unmask, last_mask, post, take, eoi, masked_eoi, deferred;
++    unsigned post_ms, take_ms, age_ms;
++} Gr86IRQ;
++
++bool gr86_irq_dispatch;
++int gr86_irq_gsi = -1;
++int gr86_irq_vector = -1;
++static Gr86IRQ *gr86_irq;
++static int64_t gr86_irq_started;
++
++static unsigned gr86_irq_age(void)
++{
++    int64_t now = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL);
++    uint64_t delta = now > gr86_irq_started ?
++                     (uint64_t)now - (uint64_t)gr86_irq_started : 0;
++    return delta > 60000 ? 60000 : (unsigned)delta;
++}
++
++static void gr86_irq_finish(void)
++{
++    if (gr86_irq) {
++        gr86_irq->age_ms = gr86_irq_age();
++        gr86_irq = NULL;
++        gr86_irq_started = 0;
++        gr86_irq_dispatch = false;
++        gr86_irq_gsi = gr86_irq_vector = -1;
++    }
++}
++
++static void gr86_irq_begin(Gr86IRQ *r, unsigned slot, bool disabled, bool held)
++{
++    if (r->armed || gr86_irq) {
++        return;
++    }
++    gr86_irq = r;
++    r->armed = 1;
++    r->pci_slot = slot;
++    r->disabled = disabled;
++    r->held = held;
++    gr86_irq_started = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL);
++    gr86_irq_dispatch = true;
++}
++
++void gr86_irq_route(unsigned pirq, int irq, bool same, bool shared)
++{
++    Gr86IRQ *r = gr86_irq;
++    if (r && gr86_irq_dispatch && !r->routed && pirq < 4 &&
++        irq > 0 && irq < 16) {
++        r->routed = 1;
++        r->pirq = pirq;
++        r->irq = irq;
++        r->same_pirq = same;
++        r->shared_irq = shared;
++        gr86_irq_gsi = irq;
++    }
++}
++
++void gr86_irq_input(unsigned vector, bool level, bool masked, bool remote,
++                    bool pending)
++{
++    Gr86IRQ *r = gr86_irq;
++    if (r && gr86_irq_dispatch && r->routed && !r->input) {
++        r->input = 1;
++        r->vector = vector;
++        r->level = level;
++        r->masked = r->last_mask = masked;
++        r->remote = remote;
++        r->pending = pending;
++        if (vector >= 32 && vector < 255) {
++            gr86_irq_vector = (int)vector;
++        }
++    }
++}
++
++void gr86_irq_mask(bool masked)
++{
++    Gr86IRQ *r = gr86_irq;
++    if (r && r->input && masked != r->last_mask) {
++        r->mask |= masked;
++        r->unmask |= !masked;
++        r->last_mask = masked;
++    }
++}
++
++void gr86_irq_post(unsigned vector)
++{
++    Gr86IRQ *r = gr86_irq;
++    if (r && r->input && vector == (unsigned)gr86_irq_vector && !r->post) {
++        r->post = 1;
++        r->post_ms = gr86_irq_age();
++    }
++}
++
++void gr86_irq_taken(void)
++{
++    Gr86IRQ *r = gr86_irq;
++    if (r && gr86_irq_vector >= 0 && !r->take) {
++        r->take = 1;
++        r->take_ms = gr86_irq_age();
++    }
++}
++
++void gr86_irq_eoi(bool masked)
++{
++    if (gr86_irq && gr86_irq_vector >= 0) {
++        gr86_irq->eoi = 1;
++        gr86_irq->masked_eoi |= masked;
++    }
++}
++
++void gr86_irq_deferred(void)
++{
++    if (gr86_irq && gr86_irq->input) {
++        gr86_irq->deferred = 1;
++    }
++}
++
++static void gr86_irq_report(const Gr86IRQ *r, unsigned stop, unsigned read)
++{
++    fprintf(stderr, "GR86_SD_IRQ stop=%u read=%u armed=%u pci_slot=%u"
++            " disabled=%u held=%u routed=%u pirq=%u irq=%u"
++            " same_pirq=%u shared_irq=%u input=%u vector=%u level=%u"
++            " masked=%u remote=%u pending=%u mask=%u unmask=%u last_mask=%u"
++            " post=%u take=%u eoi=%u masked_eoi=%u deferred=%u"
++            " post_ms=%u take_ms=%u age_ms=%u\n",
++            stop, read, r->armed, r->pci_slot, r->disabled, r->held,
++            r->routed, r->pirq, r->irq, r->same_pirq, r->shared_irq,
++            r->input, r->vector, r->level, r->masked, r->remote,
++            r->pending, r->mask, r->unmask, r->last_mask, r->post,
++            r->take, r->eoi, r->masked_eoi, r->deferred, r->post_ms,
++            r->take_ms, r->age_ms);
++}
++#endif
+diff --git a/hw/sd/sd.c b/hw/sd/sd.c
+index a30c541..ac13e1e 100644
+--- a/hw/sd/sd.c
++++ b/hw/sd/sd.c
+@@ -2486,12 +2486,15 @@ static bool cmd_valid_while_locked(SDState *sd, unsigned cmd)
+     return cmd_class == 0 || cmd_class == 7;
+ }
+ 
++#include "stop_class.h"
++
+ static size_t sd_do_command(SDState *sd, SDRequest *req,
+                             uint8_t *response, size_t respsz)
+ {
+     int last_state;
+     sd_rsp_type_t rtype;
+     int rsplen;
++    const int gr86_before = sd->state;
+ 
+     if (!sd->blk || !blk_is_inserted(sd->blk)) {
+         return 0;
+@@ -2551,6 +2554,10 @@ static size_t sd_do_command(SDState *sd, SDRequest *req,
+ 
+ send_response:
+     rsplen = sd_response_size(sd, rtype);
++    if (sd_is_emmc(sd) && sd->size == GiB &&
++        !sd->boot_part_size && !sd->rpmb_part_size) {
++        gr86_stop_classify(req->cmd, gr86_before, sd->state, rtype);
++    }
+     assert(rsplen <= respsz);
+ 
+     switch (rtype) {
+@@ -2659,8 +2666,11 @@ static void sdcard_write_data_dump(const char *proto, const char *cmd_desc,
+     }
+ }
+ 
++#include "emmc_batch.h"
++
+ static size_t sd_write_data(SDState *sd, const void *buf, size_t length)
+ {
++    const size_t offered = length;
+     unsigned int partition_access;
+     int i;
+     const uint8_t *value = buf;
+@@ -2695,10 +2705,7 @@ static size_t sd_write_data(SDState *sd, const void *buf, size_t length)
+         break;
+ 
+     case 25:  /* CMD25:  WRITE_MULTIPLE_BLOCK */
+-        /*
+-         * Only read one byte at a time. We will be called again with the
+-         * remaining.
+-         */
++        /* Preserve the one-byte error path until checks pass. */
+         length = 1;
+ 
+         if (sd->data_offset == 0) {
+@@ -2714,7 +2721,13 @@ static size_t sd_write_data(SDState *sd, const void *buf, size_t length)
+                 }
+             }
+         }
+-        sd->data[sd->data_offset++] = value[0];
++        length = gr86_emmc_span(sd, offered, sd->blk_len);
++        if (length == 1) {
++            sd->data[sd->data_offset++] = value[0];
++        } else {
++            memcpy(&sd->data[sd->data_offset], value, length);
++            sd->data_offset += length;
++        }
+         if (sd->data_offset >= sd->blk_len) {
+             /* TODO: Check CRC before committing */
+             sd->state = sd_programming_state;
+@@ -2807,6 +2820,7 @@ static size_t sd_write_data(SDState *sd, const void *buf, size_t length)
+ 
+ static size_t sd_read_data(SDState *sd, void *buf, size_t length)
+ {
++    const size_t offered = length;
+     /* TODO: Append CRCs */
+     const uint8_t dummy_byte = 0x00;
+     unsigned int partition_access;
+@@ -2851,10 +2865,7 @@ static size_t sd_read_data(SDState *sd, void *buf, size_t length)
+         break;
+ 
+     case 18:  /* CMD18:  READ_MULTIPLE_BLOCK */
+-        /*
+-         * We will only read one byte at a time. We will be called again with
+-         * the remaining buffer.
+-         */
++        /* Preserve the one-byte error path until checks pass. */
+         length = 1;
+ 
+         if (sd->data_offset == 0) {
+@@ -2871,7 +2882,13 @@ static size_t sd_read_data(SDState *sd, void *buf, size_t length)
+                 sd_blk_read(sd, sd->data_start, io_len);
+             }
+         }
+-        *value = sd->data[sd->data_offset++];
++        length = gr86_emmc_span(sd, offered, io_len);
++        if (length == 1) {
++            *value = sd->data[sd->data_offset++];
++        } else {
++            memcpy(value, &sd->data[sd->data_offset], length);
++            sd->data_offset += length;
++        }
+ 
+         if (sd->data_offset >= io_len) {
+             sd->data_start += io_len;
+diff --git a/hw/sd/sdhci-pci.c b/hw/sd/sdhci-pci.c
+index 27001e5..c2c0210 100644
+--- a/hw/sd/sdhci-pci.c
++++ b/hw/sd/sdhci-pci.c
+@@ -69,6 +69,15 @@ static void sdhci_pci_class_init(ObjectClass *klass, const void *data)
+     sdhci_common_class_init(klass, data);
+ }
+ 
++/* GR86 emulator only: PCI identity selected by unchanged A14 devb-sdmmc. */
++static void intel_apl_sdhci_class_init(ObjectClass *klass, const void *data)
++{
++    PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
++
++    k->vendor_id = PCI_VENDOR_ID_INTEL;
++    k->device_id = 0x5acc;
++}
++
+ static const TypeInfo sdhci_pci_types[] = {
+     {
+         .name           = TYPE_PCI_SDHCI,
+@@ -80,6 +89,11 @@ static const TypeInfo sdhci_pci_types[] = {
+             { },
+         },
+     },
++    {
++        .name           = "intel-apl-sdhci",
++        .parent         = TYPE_PCI_SDHCI,
++        .class_init     = intel_apl_sdhci_class_init,
++    },
+ };
+ 
+ DEFINE_TYPES(sdhci_pci_types)
+diff --git a/hw/sd/sdhci.c b/hw/sd/sdhci.c
+index e58a610..4b0f726 100644
+--- a/hw/sd/sdhci.c
++++ b/hw/sd/sdhci.c
+@@ -39,6 +39,7 @@
+ #include "qemu/log.h"
+ #include "trace.h"
+ #include "qom/object.h"
++#include "emmc_trace.h"
+ 
+ #define TYPE_SDHCI_BUS "sdhci-bus"
+ /* This is reusing the SDBus typedef from SD_BUS */
+@@ -222,7 +223,22 @@ static bool sdhci_update_irq(SDHCIState *s)
+ {
+     bool pending = sdhci_slotint(s);
+ 
++    if (gr86_status_active(s)) {
++        if (pending && (s->norintsts & s->norintsigen & SDHC_NIS_CMDCMP)) {
++            PCIDevice *d = &s->pcidev;
++            gr86_irq_begin(&gr86_status.current.irq, PCI_SLOT(d->devfn),
++                           (pci_get_word(d->config + PCI_COMMAND) &
++                            PCI_COMMAND_INTX_DISABLE) != 0,
++                           (d->irq_state & 1) != 0);
++        } else {
++            gr86_irq_finish();
++        }
++    }
+     qemu_set_irq(s->irq, pending);
++    if (s == gr86_emmc.controller) {
++        gr86_irq_dispatch = false;
++    }
++    gr86_status_signal(s, pending);
+ 
+     return pending;
+ }
+@@ -347,6 +363,8 @@ static void sdhci_send_command(SDHCIState *s)
+     request.arg = s->argument;
+ 
+     trace_sdhci_send_command(request.cmd, request.arg);
++    gr86_emmc_request(s, request.cmd);
++    gr86_status_next(s, request.cmd);
+     rlen = sdbus_do_command(&s->sdbus, &request, response, sizeof(response));
+ 
+     if (s->cmdreg & SDHC_CMD_RESPONSE) {
+@@ -354,6 +372,7 @@ static void sdhci_send_command(SDHCIState *s)
+             s->rspreg[0] = ldl_be_p(response);
+             s->rspreg[1] = s->rspreg[2] = s->rspreg[3] = 0;
+             trace_sdhci_response4(s->rspreg[0]);
++            gr86_status_response(s, s->rspreg[0], false);
+         } else if (rlen == 16) {
+             s->rspreg[0] = ldl_be_p(&response[11]);
+             s->rspreg[1] = ldl_be_p(&response[7]);
+@@ -365,6 +384,7 @@ static void sdhci_send_command(SDHCIState *s)
+         } else {
+             timeout = true;
+             trace_sdhci_error("timeout waiting for command response");
++            gr86_emmc_timeout(s, request.cmd);
+             if (s->errintstsen & SDHC_EISEN_CMDTIMEOUT) {
+                 s->errintsts |= SDHC_EIS_CMDTIMEOUT;
+                 s->norintsts |= SDHC_NIS_ERR;
+@@ -401,7 +421,9 @@ static void sdhci_end_transfer(SDHCIState *s)
+         request.cmd = 0x0C;
+         request.arg = 0;
+         trace_sdhci_end_transfer(request.cmd, request.arg);
++        gr86_stop_mark(true);
+         sdbus_do_command(&s->sdbus, &request, response, sizeof(response));
++        gr86_stop_mark(false);
+         /* Auto CMD12 response goes to the upper Response register */
+         s->rspreg[3] = ldl_be_p(response);
+     }
+@@ -1051,6 +1073,9 @@ static uint64_t sdhci_read(void *opaque, hwaddr offset, unsigned size)
+         break;
+     case SDHC_RSPREG0 ... SDHC_RSPREG3:
+         ret = s->rspreg[((offset & ~0x3) - SDHC_RSPREG0) >> 2];
++        if (offset == SDHC_RSPREG0 && size == 4) {
++            gr86_status_response(s, ret, true);
++        }
+         break;
+     case  SDHC_BDATA:
+         if (sdhci_buff_access_is_sequential(s, offset - SDHC_BDATA)) {
+@@ -1075,6 +1100,9 @@ static uint64_t sdhci_read(void *opaque, hwaddr offset, unsigned size)
+         break;
+     case SDHC_NORINTSTS:
+         ret = s->norintsts | (s->errintsts << 16);
++        if (offset == SDHC_NORINTSTS) {
++            gr86_status_seen(s, (ret & SDHC_NIS_CMDCMP) != 0);
++        }
+         break;
+     case SDHC_NORINTSTSEN:
+         ret = s->norintstsen | (s->errintstsen << 16);
+@@ -1108,6 +1136,9 @@ static uint64_t sdhci_read(void *opaque, hwaddr offset, unsigned size)
+         break;
+     case SDHC_SLOT_INT_STATUS:
+         ret = (s->version << 16) | sdhci_slotint(s);
++        if (offset == SDHC_SLOT_INT_STATUS) {
++            gr86_status_slot(s, (ret & 1) != 0);
++        }
+         break;
+     default:
+         qemu_log_mask(LOG_UNIMP, "SDHC rd_%ub @0x%02" HWADDR_PRIx " "
+@@ -1149,6 +1180,10 @@ static inline void sdhci_blkgap_write(SDHCIState *s, uint8_t value)
+ 
+ static inline void sdhci_reset_write(SDHCIState *s, uint8_t value)
+ {
++    if (value == SDHC_RESET_ALL || value == SDHC_RESET_CMD ||
++        value == SDHC_RESET_DATA) {
++        gr86_status_reset(s);
++    }
+     switch (value) {
+     case SDHC_RESET_ALL:
+         sdhci_reset(s);
+@@ -1288,6 +1323,8 @@ sdhci_write(void *opaque, hwaddr offset, uint64_t val, unsigned size)
+         if (s->norintstsen & SDHC_NISEN_CARDINT) {
+             value &= ~SDHC_NIS_CARDINT;
+         }
++        gr86_status_ack(s, (s->norintsts & ~mask & value &
++                            SDHC_NIS_CMDCMP) != 0);
+         s->norintsts &= mask | ~value;
+         s->errintsts &= (mask >> 16) | ~(value >> 16);
+         if (s->errintsts) {
+@@ -1417,12 +1454,14 @@ void sdhci_initfn(SDHCIState *s)
+                                      sdhci_data_transfer, s);
+ 
+     s->io_ops = &sdhci_mmio_ops;
++    gr86_emmc_start(s);
+ }
+ 
+ void sdhci_uninitfn(SDHCIState *s)
+ {
+     timer_free(s->insert_timer);
+     timer_free(s->transfer_timer);
++    gr86_emmc_stop(s);
+ 
+     g_free(s->fifo_buffer);
+     s->fifo_buffer = NULL;
+diff --git a/hw/sd/status_observe.h b/hw/sd/status_observe.h
+new file mode 100644
+index 0000000..fcce673
+--- /dev/null
++++ b/hw/sd/status_observe.h
+@@ -0,0 +1,140 @@
++/* Passive CMD13 attribution for a single APL controller. Called from the
++ * existing SDHCI paths under the BQL. No new register access, timer or IRQ. */
++#ifndef GR86_STATUS_OBSERVE_H
++#define GR86_STATUS_OBSERVE_H
++
++#include "irq_observe.h"
++
++typedef struct Gr86StatusRow {
++    Gr86IRQ irq;
++    unsigned stop, reply, ready, error, complete, signal, rising;
++    unsigned slot, slot_irq, status, seen_complete, ack;
++    unsigned read, read_ready, read_error, ack_before_read, reset;
++} Gr86StatusRow;
++typedef struct Gr86Status {
++    Gr86StatusRow current;
++    Gr86StatusRow rows[256];
++    unsigned used;
++    uint64_t omitted;
++    bool active, line;
++} Gr86Status;
++static Gr86Status gr86_status;
++
++static bool gr86_status_active(const SDHCIState *s)
++{
++    return s == gr86_emmc.controller && gr86_status.active;
++}
++
++static void gr86_status_next(SDHCIState *s, unsigned cmd)
++{
++    Gr86Status *h = &gr86_status;
++    if (s != gr86_emmc.controller) {
++        return;
++    }
++    if (h->active) {
++        gr86_irq_finish();
++        h->current.stop = cmd == 12;
++        if (h->used == ARRAY_SIZE(h->rows)) {
++            /* Keep the latest status, especially the one preceding a STOP. */
++            --h->used;
++            ++h->omitted;
++        }
++        h->rows[h->used++] = h->current;
++    }
++    h->active = cmd == 13;
++    if (h->active) {
++        h->current = (Gr86StatusRow){0};
++    }
++}
++
++/* A14 sdmmc_rw status predicates. Only booleans leave the callback. */
++static void gr86_status_response(SDHCIState *s, uint32_t response, bool read)
++{
++    Gr86StatusRow *r = &gr86_status.current;
++    if (gr86_status_active(s)) {
++        bool ready = (response & 0x1f00) == 0x0900;
++        bool error = (response & 0xfff90080U) != 0;
++        if (read && !r->read) {
++            r->read = 1;
++            r->read_ready = ready;
++            r->read_error = error;
++            r->ack_before_read = r->ack;
++        } else if (!read) {
++            r->reply = 1;
++            r->ready = ready;
++            r->error = error;
++        }
++    }
++}
++
++static void gr86_status_signal(SDHCIState *s, bool pending)
++{
++    Gr86Status *h = &gr86_status;
++    if (s != gr86_emmc.controller) {
++        return;
++    }
++    if (h->active && (s->norintsts & SDHC_NIS_CMDCMP)) {
++        h->current.complete = 1;
++        if (pending && (s->norintsigen & SDHC_NIS_CMDCMP)) {
++            h->current.signal = 1;
++            h->current.rising |= !h->line;
++        }
++    }
++    h->line = pending;
++}
++
++static void gr86_status_slot(SDHCIState *s, bool asserted)
++{
++    if (gr86_status_active(s)) {
++        gr86_status.current.slot = 1;
++        gr86_status.current.slot_irq |= asserted;
++    }
++}
++
++static void gr86_status_seen(SDHCIState *s, bool complete)
++{
++    if (gr86_status_active(s)) {
++        gr86_status.current.status = 1;
++        gr86_status.current.seen_complete |= complete;
++    }
++}
++
++static void gr86_status_ack(SDHCIState *s, bool clears_complete)
++{
++    if (gr86_status_active(s) && clears_complete) {
++        gr86_irq_finish();
++        gr86_status.current.ack = 1;
++    }
++}
++
++static void gr86_status_reset(SDHCIState *s)
++{
++    if (gr86_status_active(s)) {
++        gr86_irq_finish();
++        gr86_status.current.reset = 1;
++    }
++}
++
++static void gr86_status_flush(void)
++{
++    Gr86Status *h = &gr86_status;
++    unsigned i;
++    if (h->omitted) {
++        fprintf(stderr, "GR86_SD_STATUS omitted=%" PRIu64 "\n", h->omitted);
++    }
++    for (i = 0; i < h->used; ++i) {
++        const Gr86StatusRow *r = &h->rows[i];
++        fprintf(stderr, "GR86_SD_STATUS stop=%u reply=%u ready=%u error=%u"
++                " complete=%u signal=%u rising=%u slot=%u slot_irq=%u"
++                " status=%u seen_complete=%u ack=%u read=%u read_ready=%u"
++                " read_error=%u ack_before_read=%u reset=%u\n",
++                r->stop, r->reply, r->ready, r->error, r->complete, r->signal,
++                r->rising, r->slot, r->slot_irq, r->status, r->seen_complete,
++                r->ack, r->read, r->read_ready, r->read_error,
++                r->ack_before_read, r->reset);
++        gr86_irq_report(&r->irq, r->stop, r->read);
++    }
++    h->used = 0;
++    h->omitted = 0;
++}
++#endif
+diff --git a/hw/sd/stop_api.h b/hw/sd/stop_api.h
+new file mode 100644
+index 0000000..1fae1bd
+--- /dev/null
++++ b/hw/sd/stop_api.h
+@@ -0,0 +1,7 @@
++/* Private observer interface. No request, response or data buffers cross it. */
++#ifndef GR86_STOP_API_H
++#define GR86_STOP_API_H
++void gr86_stop_mark(bool entering);
++void gr86_stop_report(void);
++void gr86_stop_reset(void);
++#endif
+diff --git a/hw/sd/stop_class.h b/hw/sd/stop_class.h
+new file mode 100644
+index 0000000..9f6f833
+--- /dev/null
++++ b/hw/sd/stop_class.h
+@@ -0,0 +1,106 @@
++/* One synthetic eMMC in this non-migrating guest. All counters are host-side.
++ * The SDHCI automatic STOP dispatch is synchronous on the calling thread. */
++#ifndef GR86_STOP_CLASS_H
++#define GR86_STOP_CLASS_H
++
++#include "stop_api.h"
++
++static _Thread_local unsigned gr86_stop_depth;
++
++typedef struct Gr86Stops {
++    uint64_t automatic, explicit, statuses, auto_fail, explicit_fail;
++    uint64_t polls;
++    const char *previous, *data_cmd, *last_stop, *poll_state, *poll_result;
++} Gr86Stops;
++static Gr86Stops gr86_stops;
++
++void gr86_stop_mark(bool entering)
++{
++    if (entering) {
++        ++gr86_stop_depth;
++    } else if (gr86_stop_depth) {
++        --gr86_stop_depth;
++    }
++}
++
++void gr86_stop_reset(void)
++{
++    gr86_stops = (Gr86Stops){0};
++}
++
++void gr86_stop_report(void)
++{
++    const Gr86Stops *t = &gr86_stops;
++    fprintf(stderr, "GR86_STOP auto=%" PRIu64 " explicit=%" PRIu64
++            " status=%" PRIu64 " auto_fail=%" PRIu64
++            " explicit_fail=%" PRIu64 "\n", t->automatic, t->explicit,
++            t->statuses, t->auto_fail, t->explicit_fail);
++}
++
++static const char *gr86_stop_state(int state)
++{
++    switch (state) {
++    case sd_transfer_state: return "transfer";
++    case sd_sendingdata_state: return "sending";
++    case sd_receivingdata_state: return "receiving";
++    case sd_programming_state: return "programming";
++    case sd_standby_state: return "standby";
++    default: return "other";
++    }
++}
++
++static void gr86_stop_classify(unsigned cmd, int before, int after, sd_rsp_type_t type)
++{
++    Gr86Stops *t = &gr86_stops;
++    const char *kind, *result;
++    bool automatic = cmd == 12 && gr86_stop_depth;
++    bool failed = type == sd_illegal || type == sd_r0;
++    switch (cmd) {
++    case 12: kind = automatic ? "auto12" : "explicit12"; break;
++    case 13: kind = "status13"; break;
++    case 17: kind = "read17"; break;
++    case 18: kind = "read18"; break;
++    case 24: kind = "write24"; break;
++    case 25: kind = "write25"; break;
++    default:
++        t->previous = "other";
++        if (cmd == 0) {
++            t->data_cmd = t->last_stop = t->poll_state = t->poll_result = NULL;
++            t->polls = 0;
++        }
++        return;
++    }
++    result = type == sd_illegal ? "illegal" : type == sd_r0 ? "silent" : "reply";
++    if (failed) {
++        fprintf(stderr, "GR86_STOP cmd=%u source=%s state=%s result=%s"
++                " data_cmd=%s prior=%s last_stop=%s polls=%" PRIu64
++                " poll_state=%s poll_result=%s\n", cmd,
++                automatic ? "auto" : "guest", gr86_stop_state(before), result,
++                t->data_cmd ? t->data_cmd : "none",
++                t->previous ? t->previous : "none",
++                t->last_stop ? t->last_stop : "none", t->polls,
++                t->poll_state ? t->poll_state : "none",
++                t->poll_result ? t->poll_result : "none");
++    }
++    if (cmd == 12) {
++        t->automatic += automatic;
++        t->explicit += !automatic;
++        t->auto_fail += automatic && failed;
++        t->explicit_fail += !automatic && failed;
++        if (!failed) {
++            t->last_stop = kind;
++        }
++    } else if (cmd == 13) {
++        ++t->statuses;
++        ++t->polls;
++        t->poll_state = gr86_stop_state(before);
++        t->poll_result = result;
++    } else if (!failed && (after == sd_sendingdata_state ||
++                           after == sd_receivingdata_state)) {
++        t->data_cmd = kind;
++        t->last_stop = t->poll_state = t->poll_result = NULL;
++        t->polls = 0;
++    }
++    t->previous = kind;
++}
++#endif
+diff --git a/hw/ssi/controller.h b/hw/ssi/controller.h
+new file mode 100644
+index 0000000..06e26ac
+--- /dev/null
++++ b/hw/ssi/controller.h
+@@ -0,0 +1,225 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/* Guest-independent PIO subset exercised by the A14 spi-e3845 driver. */
++#ifndef GR86_APL_SPI_CONTROLLER_H
++#define GR86_APL_SPI_CONTROLLER_H
++
++#include <stdbool.h>
++#include <stdint.h>
++#include <string.h>
++
++enum {
++    SPI_SSCR0 = 0x00, SPI_SSCR1 = 0x04, SPI_SSSR = 0x08, SPI_SSDR = 0x10,
++    SPI_SSTO = 0x28, SPI_SSPSP = 0x2c, SPI_SSITF = 0x44, SPI_SSIRF = 0x48,
++    SPI_LPSS_CLK = 0x200, SPI_LPSS_RESET = 0x204,
++    SPI_SSE = 1u << 7, SPI_EDSS = 1u << 20,
++    SPI_RIE = 1u << 0, SPI_TIE = 1u << 1, SPI_LBM = 1u << 2,
++    SPI_TNF = 1u << 2, SPI_RNE = 1u << 3, SPI_BSY = 1u << 4,
++    SPI_TFS = 1u << 5, SPI_RFS = 1u << 6, SPI_ROR = 1u << 7,
++    SPI_DEPTH = 64,
++};
++
++typedef struct AplSpiFifo {
++    uint32_t data[SPI_DEPTH];
++    unsigned head;
++    unsigned count;
++} AplSpiFifo;
++
++typedef struct AplSpiController {
++    AplSpiFifo tx, rx;
++    uint32_t control0, control1, timeout, protocol, tx_limit, rx_limit;
++    uint32_t clock, reset;
++    int64_t due_ns;
++    bool overrun, tx_service;
++} AplSpiController;
++
++typedef uint32_t (*AplSpiExchange)(void *bus, uint32_t word);
++
++static inline void apl_spi_fifo_put(AplSpiFifo *f, uint32_t x)
++{
++    f->data[(f->head + f->count) % SPI_DEPTH] = x;
++    f->count++;
++}
++
++static inline uint32_t apl_spi_fifo_get(AplSpiFifo *f)
++{
++    uint32_t word = f->data[f->head];
++    f->head = (f->head + 1) % SPI_DEPTH;
++    f->count--;
++    return word;
++}
++
++static inline void apl_spi_reset(AplSpiController *s)
++{
++    memset(s, 0, sizeof(*s));
++    /* A14 OCP defaults, including the setup path where LPSS is already up. */
++    s->clock = UINT32_C(0x80020003);
++    s->reset = 3;
++    s->due_ns = -1;
++    s->tx_service = true;
++}
++
++static inline unsigned apl_spi_bits(const AplSpiController *s)
++{
++    return (s->control0 & 15) + 1 + ((s->control0 & SPI_EDSS) ? 16 : 0);
++}
++
++static inline bool apl_spi_running(const AplSpiController *s)
++{
++    /* Only Motorola SPI PIO. No internal loopback or target emulation. */
++    return (s->reset & 3) == 3 && (s->clock & 1) &&
++           (s->control0 & SPI_SSE) && !(s->control0 & 0x30) &&
++           !(s->control1 & SPI_LBM) && apl_spi_bits(s) >= 4;
++}
++
++static inline void apl_spi_thresholds(AplSpiController *s)
++{
++    unsigned high = (s->tx_limit & 255) + 1;
++    unsigned low = (s->tx_limit >> 8) & 255;
++
++    /* Stock writes 0x0f1f for TX. Request a refill at 15, release at 32. */
++    if (s->tx.count >= high) {
++        s->tx_service = false;
++    } else if (s->tx.count <= low) {
++        s->tx_service = true;
++    }
++}
++
++static inline uint32_t apl_spi_status(const AplSpiController *s)
++{
++    uint32_t status = s->overrun ? SPI_ROR : 0;
++
++    if (s->rx.count) {
++        status |= SPI_RNE;
++    }
++    if (apl_spi_running(s)) {
++        status |= s->tx.count < SPI_DEPTH ? SPI_TNF : 0;
++        status |= s->tx_service ? SPI_TFS : 0;
++        status |= s->rx.count > s->rx_limit ? SPI_RFS : 0;
++        status |= s->tx.count ? SPI_BSY : 0;
++    }
++    return status;
++}
++
++static inline bool apl_spi_irq(const AplSpiController *s)
++{
++    uint32_t status = apl_spi_status(s);
++    return apl_spi_running(s) && ((status & SPI_ROR) ||
++        ((s->control1 & SPI_TIE) && (status & SPI_TFS)) ||
++        ((s->control1 & SPI_RIE) && (status & SPI_RFS)));
++}
++
++static inline void apl_spi_schedule(AplSpiController *s, int64_t now_ns)
++{
++    if (!apl_spi_running(s) || !s->tx.count) {
++        s->due_ns = -1;
++    } else if (s->due_ns < 0) {
++        /* 50 MHz input, one frame per (SCR + 1) * data width clocks. */
++        unsigned divisor = ((s->control0 >> 8) & 0xfff) + 1;
++        int64_t period = 20LL * divisor * apl_spi_bits(s);
++        s->due_ns = now_ns > INT64_MAX - period ? INT64_MAX : now_ns + period;
++    }
++}
++
++static inline void apl_spi_advance(AplSpiController *s, int64_t now_ns,
++                                   AplSpiExchange exchange, void *bus)
++{
++    /* At most one bounded FIFO's worth of elapsed clocks per invocation. */
++    while (s->due_ns >= 0 && s->due_ns <= now_ns && s->tx.count) {
++        int64_t previous = s->due_ns;
++        uint32_t mask = UINT32_MAX >> (32 - apl_spi_bits(s));
++        uint32_t tx = apl_spi_fifo_get(&s->tx);
++        uint32_t rx = exchange(bus, tx & mask) & mask;
++        if (s->rx.count == SPI_DEPTH) {
++            s->overrun = true;
++        } else {
++            apl_spi_fifo_put(&s->rx, rx);
++        }
++        s->due_ns = -1;
++        apl_spi_thresholds(s);
++        apl_spi_schedule(s, previous);
++    }
++}
++
++/* False denotes a register or access not covered by this board model. */
++static inline bool apl_spi_write(AplSpiController *s, unsigned reg,
++                                  uint32_t value, int64_t now_ns)
++{
++    if (reg == SPI_LPSS_RESET) {
++        if ((value & 3) != 3) {
++            uint32_t clock = s->clock;
++            apl_spi_reset(s);
++            s->clock = clock;
++        }
++        s->reset = value & 7;
++    } else if (reg == SPI_LPSS_CLK) {
++        s->clock = value;
++    } else if ((s->reset & 3) != 3) {
++        return false;
++    } else {
++        switch (reg) {
++        case SPI_SSCR0:
++            s->control0 = value;
++            if (!(value & SPI_SSE)) {
++                s->tx.head = s->tx.count = 0;
++            }
++            break;
++        case SPI_SSCR1:
++            s->control1 = value;
++            break;
++        case SPI_SSSR:
++            if (value & SPI_ROR) {
++                s->overrun = false;
++            }
++            break;
++        case SPI_SSDR:
++            if (!apl_spi_running(s) || s->tx.count == SPI_DEPTH) {
++                return false;
++            }
++            apl_spi_fifo_put(&s->tx, value);
++            break;
++        case SPI_SSTO:
++            s->timeout = value;
++            break;
++        case SPI_SSPSP:
++            s->protocol = value;
++            break;
++        case SPI_SSITF:
++            s->tx_limit = value & 0xffff;
++            break;
++        case SPI_SSIRF:
++            s->rx_limit = value & 255;
++            break;
++        default:
++            return false;
++        }
++    }
++    apl_spi_thresholds(s);
++    apl_spi_schedule(s, now_ns);
++    return true;
++}
++
++static inline bool apl_spi_read(AplSpiController *s, unsigned reg, uint32_t *value)
++{
++    *value = 0;
++    switch (reg) {
++    case SPI_SSCR0: *value = s->control0; break;
++    case SPI_SSCR1: *value = s->control1; break;
++    case SPI_SSSR: *value = apl_spi_status(s); break;
++    case SPI_SSDR:
++        if (!s->rx.count) {
++            return false;
++        }
++        *value = apl_spi_fifo_get(&s->rx);
++        break;
++    case SPI_SSTO: *value = s->timeout; break;
++    case SPI_SSPSP: *value = s->protocol; break;
++    case SPI_SSITF: *value = s->tx_limit; break;
++    case SPI_SSIRF: *value = s->rx_limit; break;
++    case SPI_LPSS_CLK: *value = s->clock; break;
++    case SPI_LPSS_RESET: *value = s->reset; break;
++    default: return false;
++    }
++    return true;
++}
++
++#endif
+diff --git a/hw/ssi/intel-apl-spi.c b/hw/ssi/intel-apl-spi.c
+new file mode 100644
+index 0000000..6de4964
+--- /dev/null
++++ b/hw/ssi/intel-apl-spi.c
+@@ -0,0 +1,247 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/* Isolated A14 Apollo Lake LPSS SPI PCI functions. No attached target. */
++#include "qemu/osdep.h"
++#include "qemu/module.h"
++#include "qemu/timer.h"
++#include "hw/pci/pci_device.h"
++#include "hw/pci/pci_ids.h"
++#include "hw/ssi/ssi.h"
++#include "migration/vmstate.h"
++#include "qom/object.h"
++#include "controller.h"
++
++#define TYPE_INTEL_APL_SPI_PCI "intel-apl-spi-pci"
++OBJECT_DECLARE_SIMPLE_TYPE(IntelAplSpiState, INTEL_APL_SPI_PCI)
++
++struct IntelAplSpiState {
++    PCIDevice parent;
++    MemoryRegion bar;
++    SSIBus *bus;
++    QEMUTimer *timer;
++    AplSpiController controller;
++    uint32_t seen;
++    unsigned irq_events;
++    bool irq;
++};
++
++enum SpiTraceGroup {
++    SPI_T_BOARD, SPI_T_RESET, SPI_T_CONFIG, SPI_T_STATUS, SPI_T_FIFO,
++    SPI_T_DATA, SPI_T_CLOCK, SPI_T_LPSS, SPI_T_UNSUPPORTED, SPI_T_IRQ,
++    SPI_T_GROUPS
++};
++enum SpiTraceAccess { SPI_T_READ, SPI_T_WRITE, SPI_T_EVENT };
++
++static enum SpiTraceGroup spi_group(hwaddr reg)
++{
++    switch (reg) {
++    case SPI_SSCR0:
++    case SPI_SSCR1:
++    case SPI_SSPSP:
++    case SPI_SSTO:
++        return SPI_T_CONFIG;
++    case SPI_SSSR:
++        return SPI_T_STATUS;
++    case SPI_SSITF:
++    case SPI_SSIRF:
++        return SPI_T_FIFO;
++    case SPI_SSDR:
++        return SPI_T_DATA;
++    case SPI_LPSS_RESET:
++    case SPI_LPSS_CLK:
++        return SPI_T_LPSS;
++    default:
++        return SPI_T_UNSUPPORTED;
++    }
++}
++
++/* No register addresses, register contents, guest buffers or transfer words. */
++static void spi_trace(IntelAplSpiState *s, enum SpiTraceGroup group,
++                      enum SpiTraceAccess access)
++{
++    static const char *const groups[] = {
++        "board", "reset", "config", "status", "fifo", "data", "clock",
++        "lpss", "unsupported", "irq"
++    };
++    static const char *const actions[] = {"read", "write", "event"};
++    uint32_t flag = 1u << (group + SPI_T_GROUPS * access);
++    AplSpiController *c = &s->controller;
++    uint32_t status;
++    const char *role;
++
++    QEMU_BUILD_BUG_ON(SPI_T_GROUPS * 3 > 32);
++    if (group == SPI_T_IRQ) {
++        if (s->irq_events >= 8) {
++            return;
++        }
++        s->irq_events++;
++    } else {
++        if (s->seen & flag) {
++            return;
++        }
++        s->seen |= flag;
++    }
++    switch (PCI_DEVICE_GET_CLASS(s)->device_id) {
++    case 0x5ac2: role = "spi0"; break;
++    case 0x5ac4: role = "spi1"; break;
++    case 0x5ac6: role = "spi2"; break;
++    default: return;
++    }
++    status = apl_spi_status(c);
++    fprintf(stderr, "GR86_SPI role=%s class=%s op=%s enabled=%d busy=%d "
++            "tx_service=%d rx_service=%d overrun=%d irq=%d\n",
++            role, groups[group], actions[access], apl_spi_running(c),
++            !!(status & SPI_BSY), !!(status & SPI_TFS), !!(status & SPI_RFS),
++            !!(status & SPI_ROR), s->irq);
++}
++
++static uint32_t spi_exchange(void *opaque, uint32_t word)
++{
++    IntelAplSpiState *s = opaque;
++    spi_trace(s, SPI_T_CLOCK, SPI_T_EVENT);
++    return ssi_transfer(s->bus, word);
++}
++
++static void spi_refresh(IntelAplSpiState *s)
++{
++    bool level = apl_spi_irq(&s->controller);
++    int64_t due = s->controller.due_ns;
++
++    if (due < 0) {
++        if (timer_pending(s->timer)) {
++            timer_del(s->timer);
++        }
++    } else if (!timer_pending(s->timer) ||
++               timer_expire_time_ns(s->timer) != (uint64_t)due) {
++        timer_mod_ns(s->timer, due);
++    }
++    if (level != s->irq) {
++        s->irq = level;
++        pci_set_irq(PCI_DEVICE(s), level);
++        spi_trace(s, SPI_T_IRQ, SPI_T_EVENT);
++    }
++}
++
++static void spi_tick(void *opaque)
++{
++    IntelAplSpiState *s = opaque;
++    apl_spi_advance(&s->controller, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL),
++                    spi_exchange, s);
++    spi_refresh(s);
++}
++
++static uint64_t spi_read(void *opaque, hwaddr reg, unsigned size)
++{
++    IntelAplSpiState *s = opaque;
++    uint32_t result;
++    bool handled;
++
++    apl_spi_advance(&s->controller, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL),
++                    spi_exchange, s);
++    handled = apl_spi_read(&s->controller, reg, &result);
++    spi_refresh(s);
++    spi_trace(s, handled ? spi_group(reg) : SPI_T_UNSUPPORTED, SPI_T_READ);
++    return result;
++}
++
++static void spi_write(void *opaque, hwaddr reg, uint64_t value, unsigned size)
++{
++    IntelAplSpiState *s = opaque;
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    bool handled;
++
++    apl_spi_advance(&s->controller, now, spi_exchange, s);
++    handled = apl_spi_write(&s->controller, reg, value, now);
++    spi_refresh(s);
++    spi_trace(s, handled ? spi_group(reg) : SPI_T_UNSUPPORTED, SPI_T_WRITE);
++}
++
++static const MemoryRegionOps spi_ops = {
++    .read = spi_read,
++    .write = spi_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = { .min_access_size = 4, .max_access_size = 4 },
++    .impl = { .min_access_size = 4, .max_access_size = 4 },
++};
++
++static void spi_reset(DeviceState *dev)
++{
++    IntelAplSpiState *s = INTEL_APL_SPI_PCI(dev);
++    apl_spi_reset(&s->controller);
++    spi_refresh(s);
++    spi_trace(s, SPI_T_RESET, SPI_T_EVENT);
++}
++
++static void spi_realize(PCIDevice *pdev, Error **errp)
++{
++    IntelAplSpiState *s = INTEL_APL_SPI_PCI(pdev);
++
++    s->bus = ssi_create_bus(DEVICE(pdev), NULL);
++    s->timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, spi_tick, s);
++    apl_spi_reset(&s->controller);
++    memory_region_init_io(&s->bar, OBJECT(pdev), &spi_ops, s,
++                          TYPE_INTEL_APL_SPI_PCI, 0x1000);
++    pci_register_bar(pdev, 0, PCI_BASE_ADDRESS_SPACE_MEMORY, &s->bar);
++    pdev->config[PCI_INTERRUPT_PIN] = 1;
++    spi_trace(s, SPI_T_BOARD, SPI_T_EVENT);
++}
++
++static void spi_exit(PCIDevice *pdev)
++{
++    IntelAplSpiState *s = INTEL_APL_SPI_PCI(pdev);
++    timer_del(s->timer);
++    timer_free(s->timer);
++    if (s->irq) {
++        pci_set_irq(pdev, 0);
++    }
++}
++
++static const VMStateDescription spi_vmstate = {
++    .name = TYPE_INTEL_APL_SPI_PCI,
++    .unmigratable = true,
++};
++
++static void spi_class_init(ObjectClass *klass, const void *data)
++{
++    PCIDeviceClass *pc = PCI_DEVICE_CLASS(klass);
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    pc->realize = spi_realize;
++    pc->exit = spi_exit;
++    pc->vendor_id = PCI_VENDOR_ID_INTEL;
++    pc->class_id = 0x1180; /* Virtual LPSS siblings use signal processing. */
++    dc->vmsd = &spi_vmstate;
++    device_class_set_legacy_reset(dc, spi_reset);
++}
++
++#define APL_SPI_ID(id) \
++    static void apl_spi_##id##_class_init(ObjectClass *klass, const void *data) \
++    { \
++        PCI_DEVICE_CLASS(klass)->device_id = 0x##id; \
++    }
++
++APL_SPI_ID(5ac2)
++APL_SPI_ID(5ac4)
++APL_SPI_ID(5ac6)
++
++static const TypeInfo apl_spi_pci_types[] = {
++    {
++        .name = TYPE_INTEL_APL_SPI_PCI,
++        .parent = TYPE_PCI_DEVICE,
++        .instance_size = sizeof(IntelAplSpiState),
++        .abstract = true,
++        .class_init = spi_class_init,
++        .interfaces = (const InterfaceInfo[]) {
++            { INTERFACE_CONVENTIONAL_PCI_DEVICE }, { },
++        },
++    },
++#define APL_SPI_TYPE(id) { \
++        .name = "intel-apl-spi-" #id, \
++        .parent = TYPE_INTEL_APL_SPI_PCI, \
++        .class_init = apl_spi_##id##_class_init, \
++    }
++    APL_SPI_TYPE(5ac2),
++    APL_SPI_TYPE(5ac4),
++    APL_SPI_TYPE(5ac6),
++};
++
++DEFINE_TYPES(apl_spi_pci_types)
+diff --git a/hw/ssi/meson.build b/hw/ssi/meson.build
+index 6afb1ea..d19d047 100644
+--- a/hw/ssi/meson.build
++++ b/hw/ssi/meson.build
+@@ -13,3 +13,5 @@ system_ss.add(when: 'CONFIG_IMX', if_true: files('imx_spi.c'))
+ system_ss.add(when: 'CONFIG_IBEX', if_true: files('ibex_spi_host.c'))
+ system_ss.add(when: 'CONFIG_BCM2835_SPI', if_true: files('bcm2835_spi.c'))
+ system_ss.add(when: 'CONFIG_PNV_SPI', if_true: files('pnv_spi.c'))
++
++system_ss.add(when: 'CONFIG_PC_PCI', if_true: files('intel-apl-spi.c'))
+diff --git a/include/gr86/irq_api.h b/include/gr86/irq_api.h
+new file mode 100644
+index 0000000..26441d0
+--- /dev/null
++++ b/include/gr86/irq_api.h
+@@ -0,0 +1,20 @@
++/* Private, non-migrating i440FX study. All hooks run under the BQL.
++ * A single CMD13 assertion from the designated APL host opens this window.
++ * No callbacks retain device pointers, register contents or absolute times
++ * after the window is closed. */
++#ifndef GR86_IRQ_API_H
++#define GR86_IRQ_API_H
++
++extern bool gr86_irq_dispatch;
++extern int gr86_irq_gsi;
++extern int gr86_irq_vector;
++void gr86_irq_route(unsigned pirq, int irq, bool same, bool shared);
++void gr86_irq_input(unsigned vector, bool level, bool masked, bool remote,
++                    bool pending);
++void gr86_irq_post(unsigned vector);
++void gr86_irq_taken(void);
++void gr86_irq_mask(bool masked);
++void gr86_irq_eoi(bool masked);
++void gr86_irq_deferred(void);
++
++#endif

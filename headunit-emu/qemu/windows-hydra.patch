@@ -1,0 +1,1155 @@
+diff --git a/hw/i386/gr86_north.h b/hw/i386/gr86_north.h
+new file mode 100644
+index 0000000..bf21447
+--- /dev/null
++++ b/hw/i386/gr86_north.h
+@@ -0,0 +1,90 @@
++/* Apollo Lake North GPIO subset used by the A14 Linux polling path.
++ * No access to host pins or audio. The microphone detect line is a
++ * switch on the board fixture, independent of the guest's output latch.
++ * Register contract: Linux v4.9.52 pinctrl-intel and pinctrl-broxton.
++ * The community reports a relocatable pad array through PADBAR. */
++#ifndef GR86_APL_NORTH_H
++#define GR86_APL_NORTH_H
++
++#include <stdint.h>
++#include <stdbool.h>
++
++enum {
++    NORTH_NPINS = 78, NORTH_NBANKS = 3,
++    NORTH_SIZE = 0x1000, NORTH_PADBAR = 0x00c,
++    NORTH_HOSTSW_OWN = 0x080, NORTH_GPI_IS = 0x100, NORTH_GPI_IE = 0x110,
++    NORTH_PADS = 0x500, NORTH_MIC2 = 15,
++    NORTH_RXDIS = 1 << 9, NORTH_TXDIS = 1 << 8,
++    NORTH_RXSTATE = 1 << 1, NORTH_TXSTATE = 1 << 0,
++};
++
++typedef struct Gr86North {
++    uint32_t pads[NORTH_NPINS * 2];
++    uint32_t host[NORTH_NBANKS];
++    uint32_t enable[NORTH_NBANKS];
++} Gr86North;
++
++static inline uint32_t gr86_north_mask(unsigned bank)
++{
++    return bank < 2 ? UINT32_MAX : (1u << (NORTH_NPINS - 64)) - 1;
++}
++
++static inline void gr86_north_reset(Gr86North *s)
++{
++    for (unsigned i = 0; i < NORTH_NPINS; i++) {
++        s->pads[2 * i] = NORTH_TXDIS;
++        s->pads[2 * i + 1] = 0;
++    }
++    for (unsigned i = 0; i < NORTH_NBANKS; i++) {
++        s->host[i] = gr86_north_mask(i);
++        s->enable[i] = 0;
++    }
++}
++
++static inline uint32_t gr86_north_read(const Gr86North *s, unsigned reg,
++                                       bool mic2)
++{
++    if ((reg & 3) || reg >= NORTH_SIZE) {
++        return 0;
++    }
++    if (reg == NORTH_PADBAR) {
++        return NORTH_PADS;
++    }
++    if (reg >= NORTH_PADS && reg < NORTH_PADS + sizeof(s->pads)) {
++        unsigned i = (reg - NORTH_PADS) / 4;
++        uint32_t v = s->pads[i];
++        if (i & 1) {
++            return v;
++        }
++        bool high = v & NORTH_TXDIS ? (i / 2 == NORTH_MIC2 && mic2)
++                                     : (v & NORTH_TXSTATE) != 0;
++        return v | (high && !(v & NORTH_RXDIS) ? NORTH_RXSTATE : 0);
++    }
++    if (reg >= NORTH_HOSTSW_OWN && reg < NORTH_HOSTSW_OWN + sizeof(s->host)) {
++        return s->host[(reg - NORTH_HOSTSW_OWN) / 4];
++    }
++    if (reg >= NORTH_GPI_IE && reg < NORTH_GPI_IE + sizeof(s->enable)) {
++        return s->enable[(reg - NORTH_GPI_IE) / 4];
++    }
++    /* PAD_OWN = host, PADCFGLOCK = unlocked. No interrupt is pending
++     * in the static polling fixture. Other registers are unimplemented. */
++    return 0;
++}
++
++static inline void gr86_north_write(Gr86North *s, unsigned reg, uint32_t value)
++{
++    if ((reg & 3) || reg >= NORTH_SIZE) {
++        return;
++    }
++    if (reg >= NORTH_PADS && reg < NORTH_PADS + sizeof(s->pads)) {
++        unsigned i = (reg - NORTH_PADS) / 4;
++        s->pads[i] = (i & 1) ? value : value & ~(uint32_t)NORTH_RXSTATE;
++    } else if (reg >= NORTH_HOSTSW_OWN && reg < NORTH_HOSTSW_OWN + sizeof(s->host)) {
++        unsigned bank = (reg - NORTH_HOSTSW_OWN) / 4;
++        s->host[bank] = value & gr86_north_mask(bank);
++    } else if (reg >= NORTH_GPI_IE && reg < NORTH_GPI_IE + sizeof(s->enable)) {
++        unsigned bank = (reg - NORTH_GPI_IE) / 4;
++        s->enable[bank] = value & gr86_north_mask(bank);
++    }
++}
++#endif
+diff --git a/hw/i386/gr86_north.inc b/hw/i386/gr86_north.inc
+new file mode 100644
+index 0000000..b099511
+--- /dev/null
++++ b/hw/i386/gr86_north.inc
+@@ -0,0 +1,111 @@
++/* Optional, polled INT3452 North community for the Linux bench.
++ * ISA supplies an ACPI namespace and MMIO resource on pc-i440fx.
++ * The address and shared interrupt are virtual board resources. */
++#include "hw/acpi/acpi_aml_interface.h"
++#include "hw/core/qdev-properties.h"
++#include "hw/isa/isa.h"
++#include "migration/vmstate.h"
++#include "gr86_north.h"
++
++#define TYPE_GR86_NORTH "gr86-apl-north"
++#define GR86_NORTH_ADDR 0xf8c50000u
++OBJECT_DECLARE_SIMPLE_TYPE(Gr86NorthDevice, GR86_NORTH)
++
++struct Gr86NorthDevice {
++    ISADevice parent_obj;
++    MemoryRegion mmio;
++    Gr86North pins;
++    bool mic2;
++};
++
++static uint64_t gr86_north_io_read(void *opaque, hwaddr offset, unsigned size)
++{
++    Gr86NorthDevice *s = opaque;
++    return gr86_north_read(&s->pins, offset, s->mic2);
++}
++
++static void gr86_north_io_write(void *opaque, hwaddr offset, uint64_t val,
++                                unsigned size)
++{
++    Gr86NorthDevice *s = opaque;
++    gr86_north_write(&s->pins, offset, val);
++}
++
++static const MemoryRegionOps gr86_north_ops = {
++    .read = gr86_north_io_read,
++    .write = gr86_north_io_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = { .min_access_size = 4, .max_access_size = 4 },
++    .impl = { .min_access_size = 4, .max_access_size = 4 },
++};
++
++static void gr86_north_device_reset(DeviceState *dev)
++{
++    gr86_north_reset(&GR86_NORTH(dev)->pins);
++}
++
++static void gr86_north_realize(DeviceState *dev, Error **errp)
++{
++    Gr86NorthDevice *s = GR86_NORTH(dev);
++    MemoryRegion *space = isa_address_space(ISA_DEVICE(dev));
++    MemoryRegionSection overlap = memory_region_find(space, GR86_NORTH_ADDR, NORTH_SIZE);
++    if (overlap.mr) {
++        memory_region_unref(overlap.mr);
++        error_setg(errp, "GR86 North GPIO region already occupied");
++        return;
++    }
++    memory_region_init_io(&s->mmio, OBJECT(dev), &gr86_north_ops, s,
++                          TYPE_GR86_NORTH, NORTH_SIZE);
++    memory_region_add_subregion(space, GR86_NORTH_ADDR, &s->mmio);
++}
++
++static void gr86_north_aml(AcpiDevAmlIf *adev, Aml *scope)
++{
++    Aml *dev = aml_device("GPN0");
++    Aml *crs = aml_resource_template();
++    aml_append(crs, aml_memory32_fixed(GR86_NORTH_ADDR, NORTH_SIZE, AML_READ_WRITE));
++    /* The Intel driver requires one platform IRQ. Avoid the legacy PC
++     * IDE lines. Static board levels do not produce any interrupts. */
++    aml_append(crs, aml_irq(5, AML_LEVEL, AML_ACTIVE_LOW, AML_SHARED));
++    aml_append(dev, aml_name_decl("_HID", aml_string("INT3452")));
++    aml_append(dev, aml_name_decl("_UID", aml_int(1)));
++    aml_append(dev, aml_name_decl("_STA", aml_int(0x0f)));
++    aml_append(dev, aml_name_decl("_CRS", crs));
++    aml_append(scope, dev);
++}
++
++static const Property gr86_north_props[] = {
++    DEFINE_PROP_BOOL("mic2-det", Gr86NorthDevice, mic2, false),
++};
++
++static const VMStateDescription gr86_north_vmstate = {
++    .name = TYPE_GR86_NORTH,
++    .unmigratable = 1,
++};
++
++static void gr86_north_class_init(ObjectClass *klass, const void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++    dc->realize = gr86_north_realize;
++    dc->vmsd = &gr86_north_vmstate;
++    dc->hotpluggable = false;
++    device_class_set_legacy_reset(dc, gr86_north_device_reset);
++    device_class_set_props(dc, gr86_north_props);
++    ACPI_DEV_AML_IF_CLASS(klass)->build_dev_aml = gr86_north_aml;
++}
++
++static const TypeInfo gr86_north_type = {
++    .name = TYPE_GR86_NORTH,
++    .parent = TYPE_ISA_DEVICE,
++    .instance_size = sizeof(Gr86NorthDevice),
++    .class_init = gr86_north_class_init,
++    .interfaces = (const InterfaceInfo[]) {
++        { TYPE_ACPI_DEV_AML_IF }, { },
++    },
++};
++
++static void gr86_north_register(void)
++{
++    type_register_static(&gr86_north_type);
++}
++type_init(gr86_north_register)
+diff --git a/hw/i386/pc_piix.c b/hw/i386/pc_piix.c
+index 0a911ce..7de600c 100644
+--- a/hw/i386/pc_piix.c
++++ b/hw/i386/pc_piix.c
+@@ -666,3 +666,5 @@ static void xenfv_machine_4_2_options(MachineClass *m)
+ DEFINE_PC_MACHINE(xenfv_4_2, "xenfv-4.2", pc_xen_hvm_init,
+                   xenfv_machine_4_2_options);
+ #endif
++
++#include "gr86_north.inc"
+diff --git a/hw/sd/card.c b/hw/sd/card.c
+new file mode 100644
+index 0000000..a951e29
+--- /dev/null
++++ b/hw/sd/card.c
+@@ -0,0 +1,536 @@
++/* Native-mode SDIO laboratory function. No storage, firmware or host I/O.
++ * Protocol references: SD Association, SDIO Simplified Specification 3.00,
++ * sections 3-6 and 16. Linux v4.9 drivers/mmc/core/sdio{,_ops,_cis}.c.
++ * This synchronous subset has no SPI, UHS, suspend,
++ * asynchronous errors or unbounded block streams. */
++#include "card.h"
++
++#include <string.h>
++
++enum { INITIAL, READY, STANDBY, SELECTED, INACTIVE };
++enum {
++    RCA = 1,
++    OCR = 0x00ff8000, /* 2.7 through 3.6 V */
++    BLOCK_MAX = 512,
++    COMMON_CIS = 0x1000,
++    FUNCTION_CIS = 0x1100,
++    R5_RANGE = 0x0100,
++    R5_FUNCTION = 0x0200,
++    R5_ERROR = 0x0800,
++    R5_CMD = 0x1000,
++    R5_TRN = 0x2000,
++    R5_ILLEGAL = 0x4000
++};
++
++/* All CIS multibyte fields are little-endian. MANFID is an unassigned
++ * laboratory placeholder. No serial number or standard function class. */
++static const uint8_t common_cis[] = {
++    0x20, 4, 0, 0, 0, 0,
++    0x21, 2, 0x0c, 0,
++    0x22, 4, 0, 0, BLOCK_MAX >> 8, 0x32, /* 512 bytes, 25 Mbit/s/line */
++    0xff
++};
++
++static const uint8_t function_cis[] = {
++    0x21, 2, 0x0c, 0,
++    0x22, 42,
++    [6] = 1,                           /* function FUNCE payload */
++    [6 + 13] = BLOCK_MAX >> 8,
++    [6 + 15] = (OCR >> 8) & 0xff,
++    [6 + 16] = (OCR >> 16) & 0xff,
++    [6 + 28] = 10,                     /* enable timeout in 10 ms units */
++    [6 + 42] = 0x91, 2, 0, 0,          /* no standard interface */
++    0xff
++};
++
++void lab_sdio_reset(LabSdio *s)
++{
++    if (s) {
++        memset(s, 0, sizeof(*s));
++    }
++}
++
++void lab_sdio_hsp_reset(LabSdio *s)
++{
++    lab_sdio_reset(s);
++    if (s) {
++        s->hsp_primary = true;
++    }
++}
++
++void lab_sdio_bt_class_reset(LabSdio *s)
++{
++    lab_sdio_hsp_reset(s);
++    if (s) s->bt_class = true;
++}
++
++void lab_sdio_bt_uart_reset(LabSdio *s)
++{
++    lab_sdio_bt_class_reset(s);
++    if (s) s->bt_uart = true;
++}
++
++/* The host selects three FIFO handles at setup. An interrupt presents one
++ * eight-byte event on the 31-slot status ring, then the host reads the
++ * indicated reply FIFO separately. The host may acknowledge the cursor
++ * before requesting the data. See a14-hydra-chip-init.md and
++ * a14-hydra-hsp-events.md for the A14 evidence and assumptions. */
++static const uint8_t init_request[] = {3, 0, 0, 2, 0x3f, 0};
++static const uint8_t init_response[] = {3, 0, 0x10, 0, 0x40, 0};
++static const uint8_t query_request[] =
++    {3, 0, 0, 2, 0x17, 0, 0, 0, 0, 0, 0xff, 0x7f, 0, 1};
++static const uint8_t empty_response[] = {3, 0, 0x10, 0, 0x18, 0, 0, 0, 0, 0, 0, 0};
++/* Provider address 1 is local to this virtual card. Class 0x0100 uses
++ * bits 10-14 = 1 and 5-9 = 0. Preserve the entire record for the host.
++ * No transport choice or claim about the physical board follows. */
++#define BT_DESCRIPTOR 1, 4, 0, 0
++static const uint8_t bt_record[] = {BT_DESCRIPTOR};
++static const uint8_t bt_start_request[] = {3, 0, 0, 2, 0x19, 0, BT_DESCRIPTOR};
++/* Tag 1 is assigned by this virtual peripheral. The tag-only confirmation
++ * preserves the driver's primary SDIO selection for provider 1. */
++static const uint8_t bt_pending[] = {3, 0, 0x10, 0, 0x1a, 0, 1, 0, BT_DESCRIPTOR};
++static const uint8_t bt_confirm[] = {3, 0, 0x10, 0, 0x23, 0, 1, 0};
++/* A14 consumes 26 bytes for an explicit transport descriptor. UART setup
++ * uses only the two-byte type word. The unused tail is zero-filled. */
++static const uint8_t uart_confirm[8 + 26] =
++    {3, 0, 0x10, 0, 0x23, 0, 1, 0, 2, 0x81, 2, 0};
++static const uint8_t bt_stop_request[] = {3, 0, 0, 2, 0x29, 0, 1, 0, 0, 0, 0, 0};
++static const uint8_t bt_stopped[] = {3, 0, 0x10, 0, 0x2e, 0, 1, 0};
++
++static const uint8_t *host_message(const LabHsp *h, size_t *length)
++{
++    switch (h->phase) {
++    case LAB_IDLE:
++        *length = sizeof init_request;
++        return init_request;
++    case LAB_CHIP_INIT:
++        *length = sizeof query_request;
++        return query_request;
++    /* The stock SDIO transport consumes host-ready locally to change the
++     * bus clock. There is no third command on the wire for an idle card. */
++    case LAB_SERVICE_QUERY:
++        *length = sizeof bt_start_request;
++        return bt_start_request;
++    case LAB_BT_OPEN:
++        *length = sizeof bt_stop_request;
++        return bt_stop_request;
++    default:
++        *length = 0;
++        return NULL;
++    }
++}
++
++static bool hsp_pending(const LabSdio *s)
++{
++    /* A WAKING write requests a dedicated interrupt. AWAKE acknowledges
++     * it, independently of the status FIFO. F0 INT_PENDING also works
++     * with the interrupt outputs masked for polling. */
++    return s->wake == 0x13 || s->hsp.status_pending;
++}
++
++bool lab_sdio_irq_pending(const LabSdio *s)
++{
++    return s && s->hsp_primary && s->state == SELECTED && (s->enable & 2) &&
++           (s->interrupt_enable & 3) == 3 && hsp_pending(s);
++}
++
++static uint8_t hsp_read(const LabHsp *h, uint32_t pos)
++{
++    if (h->transfer_start == (LAB_STATUS | 0x8000)) {
++        if (pos == 0) return h->producer;
++        if (pos == 2) return h->consumer;
++        if (h->queued && h->producer != h->consumer) {
++            unsigned offset = 8 + 8 * h->consumer;
++            if (pos == offset) return 0x10;  /* to-host control, curator */
++            if (pos == offset + 1) return LAB_REPLY;
++            if (pos == offset + 2) return h->length;
++        }
++    } else if (h->transfer_start == LAB_REPLY && h->queued && pos < h->length) {
++        if (h->phase == LAB_CHIP_INIT && pos < sizeof init_response)
++            return init_response[pos];
++        if (h->phase == LAB_SERVICE_QUERY) {
++            if (pos < sizeof empty_response) return empty_response[pos];
++            pos -= sizeof empty_response;
++            if (pos < sizeof bt_record) return bt_record[pos];
++        }
++        if (h->phase == LAB_BT_REQUEST && pos < sizeof bt_pending)
++            return bt_pending[pos];
++        if (h->phase == LAB_BT_CONFIRM && h->length == sizeof uart_confirm &&
++            pos < sizeof uart_confirm) return uart_confirm[pos];
++        if (h->phase == LAB_BT_CONFIRM && pos < sizeof bt_confirm)
++            return bt_confirm[pos];
++        if (h->phase == LAB_BT_STOP && pos < sizeof bt_stopped)
++            return bt_stopped[pos];
++    }
++    return 0;
++}
++
++static void hsp_write(LabHsp *h, uint32_t pos, uint8_t value)
++{
++    if (h->transfer_start == LAB_COMMAND) {
++        size_t expected;
++        const uint8_t *message = host_message(h, &expected);
++        if (!message || pos >= expected || message[pos] != value)
++            h->command_matches = false;
++    } else if (h->transfer_start == LAB_CONTROL && pos < sizeof h->control) {
++        h->control[pos] = value;
++    }
++}
++
++static void post_event(LabHsp *h, uint8_t phase, uint8_t length)
++{
++    h->phase = phase;
++    h->length = length;
++    h->queued = 1;
++    h->producer = (h->producer + 1) % 31;
++    h->status_pending = true;
++}
++
++static void next_response(LabSdio *s)
++{
++    LabHsp *h = &s->hsp;
++    /* One reply FIFO. Never replace the previous message until the host
++     * has read it and acknowledged its event, in either order. */
++    if (h->queued || h->producer != h->consumer) return;
++    if (h->phase == LAB_BT_REQUEST) {
++        post_event(h, LAB_BT_CONFIRM,
++                   s->bt_uart ? sizeof uart_confirm : sizeof bt_confirm);
++    } else if (h->phase == LAB_BT_CONFIRM) {
++        h->phase = LAB_BT_OPEN;
++    } else if (h->phase == LAB_BT_STOP) {
++        h->phase = LAB_SERVICE_QUERY;
++    }
++}
++
++static void hsp_finish(LabSdio *s, bool writing)
++{
++    LabHsp *h = &s->hsp;
++    if (!writing) {
++        if (h->transfer_start == (LAB_STATUS | 0x8000) && h->transfer_pos == 256)
++            h->status_pending = false;
++        if (h->transfer_start == LAB_REPLY && h->transfer_pos >= h->length) {
++            h->queued = 0;
++            next_response(s);
++        }
++        return;
++    }
++    if (h->transfer_start == LAB_CONTROL && h->transfer_pos == 4 &&
++        h->control[0] == 0 && h->control[2] == h->producer && !h->control[3]) {
++        h->consumer = h->producer;
++        next_response(s);
++    }
++    if (h->transfer_start != LAB_COMMAND || !h->command_matches || h->queued)
++        return;
++    size_t expected;
++    if (!host_message(h, &expected) || h->transfer_pos != expected) return;
++    if (h->producer != h->consumer) return;
++    switch (h->phase) {
++    case LAB_IDLE:
++        post_event(h, LAB_CHIP_INIT, sizeof init_response);
++        break;
++    case LAB_CHIP_INIT:
++        post_event(h, LAB_SERVICE_QUERY,
++                   sizeof empty_response + (s->bt_class ? sizeof bt_record : 0));
++        break;
++    case LAB_SERVICE_QUERY:
++        if (s->bt_class) post_event(h, LAB_BT_REQUEST, sizeof bt_pending);
++        break;
++    case LAB_BT_OPEN:
++        post_event(h, LAB_BT_STOP, sizeof bt_stopped);
++        break;
++    }
++}
++
++static uint8_t load_byte(const LabSdio *s, unsigned fn, uint32_t addr)
++{
++    if (s->hsp_primary) {
++        if (fn) {
++            /* The virtual peripheral assigns its own three FIFO handles.
++             * A14 reads them at initial setup. No service data is ready. */
++            switch (addr) {
++            case 0x21: return LAB_COMMAND;
++            case 0x22: return LAB_STATUS;
++            case 0x23: return LAB_CONTROL;
++            case 0x27: return 1;
++            default: return 0;
++            }
++        }
++        /* One F1 entry from the A14 SDIO driver's supported card table.
++         * This is a bus model choice, not a physical chip identification. */
++        switch (addr) {
++        case 0x05: return hsp_pending(s) ? 2 : 0;
++        case COMMON_CIS + 2: return 0x2a;
++        case COMMON_CIS + 3: return 0x03;
++        case COMMON_CIS + 4: return 0x19;
++        case 0xf0: return s->wake;
++        }
++    }
++    if (fn) {
++        return s->scratch[addr];
++    }
++    if (addr >= COMMON_CIS) {
++        if (addr - COMMON_CIS < sizeof(common_cis)) {
++            return common_cis[addr - COMMON_CIS];
++        }
++        if (addr >= FUNCTION_CIS && addr - FUNCTION_CIS < sizeof(function_cis)) {
++            return function_cis[addr - FUNCTION_CIS];
++        }
++        return 0xff; /* end of tuple chain */
++    }
++    switch (addr) {
++    case 0x00: return 0x32; /* SDIO 2.00, CCCR/FBR format code 2 */
++    case 0x01: return 0x02; /* physical layer 2.00, default speed only */
++    case 0x02:
++    case 0x03: return s->enable; /* IOEx, IORx synchronous readiness */
++    case 0x04: return s->interrupt_enable;
++    case 0x07: return s->bus;
++    case 0x08: return 0x03; /* direct command during data + multiple blocks */
++    case 0x0a: return COMMON_CIS >> 8;
++    case 0x10a: return FUNCTION_CIS >> 8;
++    case 0x10:
++    case 0x110: return (uint8_t)s->block_size[addr >> 8];
++    case 0x11:
++    case 0x111: return (uint8_t)(s->block_size[addr >> 8] >> 8);
++    default: return 0; /* includes FBR interface class 0 and interrupt pending */
++    }
++}
++
++static void store_byte(LabSdio *s, unsigned fn, uint32_t addr, uint8_t value)
++{
++    if (s->hsp_primary) {
++        if (fn) {
++            /* Accept host writes, never echo command bytes as a reply. */
++            return;
++        }
++        if (addr == 0xf0) {
++            s->wake = value;
++            return;
++        }
++    }
++    if (fn) {
++        s->scratch[addr] = value;
++        return;
++    }
++    switch (addr) {
++    case 0x02:
++        if (s->enable && !(value & 2)) {
++            if (s->function == 1) {
++                s->remaining = 0;
++            }
++            memset(s->scratch, 0, sizeof(s->scratch));
++            memset(&s->hsp, 0, sizeof s->hsp);
++            s->wake = 0;
++        }
++        s->enable = value & 2;
++        break;
++    case 0x04:
++        s->interrupt_enable = value & 3;
++        break;
++    case 0x07:
++        s->bus = value & 0x82; /* DAT3 pull-up disconnect and 1/4-bit mode */
++        break;
++    case 0x10:
++    case 0x11:
++    case 0x110:
++    case 0x111: {
++        uint16_t *size = &s->block_size[addr >> 8];
++        unsigned shift = (addr & 1u) * 8u;
++        *size = (uint16_t)((*size & ~(0xffu << shift)) | ((unsigned)value << shift));
++        break;
++    }
++    default:
++        break; /* read-only and reserved fields */
++    }
++}
++
++static uint32_t direct(LabSdio *s, unsigned fn, uint32_t addr, uint32_t arg)
++{
++    bool write = (arg >> 31) != 0;
++    uint8_t value = (uint8_t)arg;
++    uint32_t state = s->state == SELECTED ? (s->remaining ? R5_TRN : R5_CMD) : 0;
++    if (write && !fn && addr == 6) {
++        /* CCCR abort/reset is CMD52 only. RES preserves CD Disable. */
++        if (value & 8) {
++            uint8_t cd_disable = s->bus & 0x80;
++            if (s->bt_uart) {
++                lab_sdio_bt_uart_reset(s);
++            } else if (s->bt_class) {
++                lab_sdio_bt_class_reset(s);
++            } else if (s->hsp_primary) {
++                lab_sdio_hsp_reset(s);
++            } else {
++                lab_sdio_reset(s);
++            }
++            s->bus = cd_disable;
++        } else if ((value & 7) == s->function) {
++            s->remaining = 0;
++        }
++    } else if (write) {
++        store_byte(s, fn, addr, value);
++    }
++    if (!write || (arg & (1u << 27))) {
++        value = load_byte(s, fn, addr);
++    }
++    return state | value;
++}
++
++static uint32_t extended(LabSdio *s, unsigned fn, uint32_t addr, uint32_t arg)
++{
++    bool write = (arg >> 31) != 0;
++    bool block = (arg & (1u << 27)) != 0;
++    bool increment = (arg & (1u << 26)) != 0;
++    uint32_t count = arg & 511u;
++    uint32_t limit = fn ? (s->hsp_primary ? 0x20000u : sizeof(s->scratch)) : 0x18000u;
++
++    if (block) {
++        /* Zero blocks means an open-ended stream, never 512 blocks. */
++        if (!count || !s->block_size[fn] || s->block_size[fn] > BLOCK_MAX) {
++            return R5_CMD | R5_RANGE;
++        }
++        count *= s->block_size[fn];
++    } else if (!count) {
++        count = 512;
++    }
++    if (increment && count > limit - addr) {
++        return R5_CMD | R5_RANGE;
++    }
++    if (!fn && write) {
++        uint32_t end = increment ? addr + count - 1 : addr;
++        /* SDIO 6.9, 6.13. Block transfers cannot program block sizes. */
++        if ((addr <= 6 && end >= 6) ||
++            (block && ((addr <= 0x11 && end >= 0x10) || (addr <= 0x111 && end >= 0x110)))) {
++            return R5_CMD | R5_ERROR;
++        }
++    }
++    s->function = (uint8_t)fn;
++    s->writing = write;
++    s->increment = increment;
++    s->address = addr;
++    s->remaining = count;
++    if (s->hsp_primary && fn) {
++        s->hsp.transfer_start = addr;
++        s->hsp.transfer_pos = 0;
++        s->hsp.command_matches = true;
++    }
++    return R5_TRN;
++}
++
++static uint32_t io_command(LabSdio *s, uint8_t cmd, uint32_t arg)
++{
++    unsigned fn = (arg >> 28) & 7u;
++    uint32_t addr = (arg >> 9) & 0x1ffffu;
++    uint32_t state = s->remaining ? R5_TRN : R5_CMD;
++    if (cmd == 53 && s->remaining) {
++        return state | R5_ILLEGAL | R5_ERROR;
++    }
++    if (fn > 1) {
++        return state | R5_FUNCTION;
++    }
++    if (fn && !s->enable) {
++        return state | R5_ERROR;
++    }
++    if (addr >= (fn ? (s->hsp_primary ? 0x20000u : sizeof(s->scratch)) : 0x18000u)) {
++        return state | R5_RANGE;
++    }
++    return cmd == 52 ? direct(s, fn, addr, arg) : extended(s, fn, addr, arg);
++}
++
++size_t lab_sdio_command(LabSdio *s, uint8_t cmd, uint32_t arg, uint8_t *reply, size_t cap)
++{
++    uint32_t value;
++    if (!s || !reply || cap < 4 || s->state == INACTIVE) {
++        return 0;
++    }
++    switch (cmd) {
++    case 0:
++        return 0; /* SDIO-only card in native mode, no memory to reset */
++    case 5:
++        if (s->state != INITIAL && s->state != READY) {
++            return 0;
++        }
++        if (arg & 0xffffffu) {
++            s->state = (arg & OCR) ? READY : INACTIVE;
++        }
++        value = (1u << 28) | OCR; /* R4, one function without memory or 1.8 V */
++        if (s->state == READY) {
++            value |= 1u << 31;
++        }
++        break;
++    case 3:
++        if (s->state != READY && s->state != STANDBY) {
++            return 0;
++        }
++        s->state = STANDBY;
++        value = RCA << 16; /* SDIO-only R6 has no memory-card state bits */
++        break;
++    case 7:
++        if ((s->state != STANDBY && s->state != SELECTED) || s->remaining) {
++            return 0;
++        }
++        if ((arg >> 16) != RCA) {
++            s->state = STANDBY;
++            return 0;
++        }
++        value = ((s->state == STANDBY ? 3u : 4u) << 9) | (1u << 8); /* R1 */
++        s->state = SELECTED;
++        break;
++    case 52:
++    case 53:
++        /* A host may probe/reset the CCCR abort register before CMD5. */
++        if (s->state != SELECTED &&
++            !(cmd == 52 && !(arg & 0x70000000u) && ((arg >> 9) & 0x1ffffu) == 6)) {
++            return 0;
++        }
++        value = io_command(s, cmd, arg);
++        break;
++    default:
++        return 0;
++    }
++    for (unsigned i = 0; i < 4; ++i) {
++        reply[i] = (uint8_t)(value >> (24u - 8u * i));
++    }
++    return 4;
++}
++
++bool lab_sdio_read_ready(const LabSdio *s)
++{
++    return s && s->remaining && !s->writing;
++}
++
++bool lab_sdio_write_ready(const LabSdio *s)
++{
++    return s && s->remaining && s->writing;
++}
++
++static size_t transfer(LabSdio *s, uint8_t *dst, const uint8_t *src, size_t len)
++{
++    if (len > s->remaining) {
++        len = s->remaining;
++    }
++    for (size_t i = 0; i < len; ++i) {
++        if (s->hsp_primary && s->function) {
++            uint32_t pos = s->hsp.transfer_pos++;
++            if (src) hsp_write(&s->hsp, pos, src[i]);
++            else dst[i] = hsp_read(&s->hsp, pos);
++        } else if (src) {
++            store_byte(s, s->function, s->address, src[i]);
++        } else {
++            dst[i] = load_byte(s, s->function, s->address);
++        }
++        s->address += s->increment;
++    }
++    s->remaining -= (uint32_t)len;
++    if (len && !s->remaining && s->hsp_primary && s->function)
++        hsp_finish(s, s->writing);
++    return len;
++}
++
++size_t lab_sdio_read(LabSdio *s, void *dst, size_t len)
++{
++    return dst && lab_sdio_read_ready(s) ? transfer(s, dst, NULL, len) : 0;
++}
++
++size_t lab_sdio_write(LabSdio *s, const void *src, size_t len)
++{
++    return src && lab_sdio_write_ready(s) ? transfer(s, NULL, src, len) : 0;
++}
+diff --git a/hw/sd/card.h b/hw/sd/card.h
+new file mode 100644
+index 0000000..b1fbc31
+--- /dev/null
++++ b/hw/sd/card.h
+@@ -0,0 +1,56 @@
++#ifndef GR86_LAB_SDIO_CARD_H
++#define GR86_LAB_SDIO_CARD_H
++
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++/* A single host serializes commands and data. Reset before first use.
++ * The state is self-contained so the controller may embed it by value. */
++typedef struct LabHsp {
++    uint8_t phase, producer, consumer, queued, length;
++    uint8_t control[4];
++    bool status_pending, command_matches;
++    uint32_t transfer_start, transfer_pos;
++} LabHsp;
++
++typedef struct LabSdio {
++    uint8_t scratch[4096];
++    uint16_t block_size[2];
++    uint8_t state, enable, interrupt_enable, bus;
++    uint8_t function;
++    bool increment, writing;
++    bool hsp_primary;
++    bool bt_class;
++    bool bt_uart;
++    uint8_t wake;
++    LabHsp hsp;
++    uint32_t address, remaining;
++} LabSdio;
++
++/* Power reset, including all volatile bytes. */
++void lab_sdio_reset(LabSdio *s);
++/* Opt-in transport lab only. Empty service enumeration, no actual radio. */
++void lab_sdio_hsp_reset(LabSdio *s);
++/* Adds a local service and its management queues. No RF or host HCI. */
++void lab_sdio_bt_class_reset(LabSdio *s);
++/* Select the secondary type-2 transport opened by A14's TTY driver. */
++void lab_sdio_bt_uart_reset(LabSdio *s);
++enum { LAB_COMMAND = 1, LAB_STATUS = 2, LAB_CONTROL = 3, LAB_REPLY = 4 };
++enum {
++    LAB_IDLE, LAB_CHIP_INIT, LAB_SERVICE_QUERY,
++    LAB_BT_REQUEST, LAB_BT_CONFIRM, LAB_BT_OPEN, LAB_BT_STOP
++};
++bool lab_sdio_irq_pending(const LabSdio *s);
++
++/* Native SD mode. Argument is host-order. Return four big-endian response
++ * bytes without framing or CRC, or zero for no response. A missing/short
++ * reply buffer never commits a command. Data buffers must be independent
++ * of card state. Short data calls continue at the next transfer position. */
++size_t lab_sdio_command(LabSdio *s, uint8_t cmd, uint32_t arg, uint8_t *reply, size_t cap);
++bool lab_sdio_read_ready(const LabSdio *s);
++bool lab_sdio_write_ready(const LabSdio *s);
++size_t lab_sdio_read(LabSdio *s, void *dst, size_t len);
++size_t lab_sdio_write(LabSdio *s, const void *src, size_t len);
++
++#endif
+diff --git a/hw/sd/meson.build b/hw/sd/meson.build
+index b43d45b..a56c757 100644
+--- a/hw/sd/meson.build
++++ b/hw/sd/meson.build
+@@ -1,5 +1,5 @@
+ system_ss.add(when: 'CONFIG_PL181', if_true: files('pl181.c'))
+-system_ss.add(when: 'CONFIG_SD', if_true: files('sd.c', 'core.c'))
++system_ss.add(when: 'CONFIG_SD', if_true: files('sd.c', 'core.c', 'card.c'))
+ system_ss.add(when: 'CONFIG_SDHCI', if_true: files('sdhci.c'))
+ system_ss.add(when: 'CONFIG_SDHCI_PCI', if_true: files('sdhci-pci.c'))
+ system_ss.add(when: 'CONFIG_SSI_SD', if_true: files('ssi-sd.c'))
+diff --git a/hw/sd/qemu_irq.inc b/hw/sd/qemu_irq.inc
+new file mode 100644
+index 0000000..ef75809
+--- /dev/null
++++ b/hw/sd/qemu_irq.inc
+@@ -0,0 +1,27 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later
++ *
++ * Local addition to the QEMU 11.1 SDHCI model. This card generates all
++ * transitions synchronously during command/data transfers. SDHCI calls
++ * sdhci_update_irq on completion and on enable/mask changes. A future
++ * asynchronous peripheral would need an explicit bus callback too.
++ */
++#include "qemu/rcu.h"
++#include "qemu/rcu_queue.h"
++
++static void gr86_lab_update_irq(SDHCIState *s)
++{
++    RCU_READ_LOCK_GUARD();
++    BusChild *child = QTAILQ_FIRST_RCU(&s->sdbus.qbus.children);
++    if (!child || !object_dynamic_cast(OBJECT(child->child), "gr86-lab-sdio")) {
++        return;
++    }
++    /* Level-sensitive SDIO IRQ on active-low DAT1. The stock slot
++     * calculation still owns signal masking, other IRQs and the PCI pin. */
++    if ((s->prnsts & SDHC_CARD_PRESENT) && (s->pwrcon & SDHC_POWER_ON) &&
++        (s->norintstsen & SDHC_NISEN_CARDINT) &&
++        !(sdbus_get_dat_lines(&s->sdbus) & 2)) {
++        s->norintsts |= SDHC_NIS_CARDINT;
++    } else {
++        s->norintsts &= ~SDHC_NIS_CARDINT;
++    }
++}
+diff --git a/hw/sd/sd.c b/hw/sd/sd.c
+index a30c541..896e091 100644
+--- a/hw/sd/sd.c
++++ b/hw/sd/sd.c
+@@ -3317,3 +3317,259 @@ static const TypeInfo sd_types[] = {
+ };
+ 
+ DEFINE_TYPES(sd_types)
++
++/* SPDX-License-Identifier: GPL-2.0-or-later
++ *
++ * Compiled at the end of the lab copy of QEMU 11.1 hw/sd/sd.c, where
++ * SDState is defined. The regular SD and eMMC models are unchanged.
++ */
++#include "card.h"
++
++#define TYPE_GR86_LAB_SDIO "gr86-lab-sdio"
++
++typedef struct Gr86LabCard {
++    SDState parent_obj;
++    LabSdio card;
++    uint64_t observed;
++    bool read_seen;
++    bool write_seen;
++    bool hsp_primary;
++    bool bt_class;
++    bool bt_uart;
++    unsigned control_writes;
++    unsigned accepted_commands, rejected_commands;
++    unsigned read_reports;
++    unsigned wake_transitions, client_transfers;
++    unsigned setup_mask;
++} Gr86LabCard;
++
++DECLARE_INSTANCE_CHECKER(Gr86LabCard, GR86_LAB_SDIO, TYPE_GR86_LAB_SDIO)
++
++static void gr86_lab_sync_dat1(Gr86LabCard *s)
++{
++    s->parent_obj.dat_lines = lab_sdio_irq_pending(&s->card) ? 0xd : 0xf;
++}
++
++static void gr86_lab_reset(DeviceState *dev)
++{
++    Gr86LabCard *s = GR86_LAB_SDIO(dev);
++    if (s->bt_uart) {
++        lab_sdio_bt_uart_reset(&s->card);
++    } else if (s->bt_class) {
++        lab_sdio_bt_class_reset(&s->card);
++    } else if (s->hsp_primary) {
++        lab_sdio_hsp_reset(&s->card);
++    } else {
++        lab_sdio_reset(&s->card);
++    }
++    s->control_writes = s->setup_mask = 0;
++    s->accepted_commands = s->rejected_commands = 0;
++    s->wake_transitions = s->client_transfers = 0;
++    s->read_reports = 0;
++    s->parent_obj.dat_lines = 0xf;
++    s->parent_obj.cmd_line = true;
++    s->observed = 0;
++    s->read_seen = false;
++    s->write_seen = false;
++}
++
++static void gr86_lab_realize(DeviceState *dev, Error **errp)
++{
++    SDBus *bus = SD_BUS(qdev_get_parent_bus(dev));
++    Gr86LabCard *s = GR86_LAB_SDIO(dev);
++
++    if (s->bt_class && !s->hsp_primary) {
++        error_setg(errp, "bt-class requires hsp-primary");
++        return;
++    }
++    if (s->bt_uart && !s->bt_class) {
++        error_setg(errp, "bt-uart requires bt-class");
++        return;
++    }
++
++    if (SDMMC_COMMON(dev)->blk) {
++        error_setg(errp, "The laboratory SDIO function has no storage");
++        return;
++    }
++    gr86_lab_reset(dev);
++    sdbus_set_inserted(bus, true);
++    sdbus_set_readonly(bus, false);
++}
++
++static void gr86_lab_unrealize(DeviceState *dev)
++{
++    sdbus_set_inserted(SD_BUS(qdev_get_parent_bus(dev)), false);
++}
++
++static bool gr86_lab_present(SDState *sd)
++{
++    return true;
++}
++
++static bool gr86_lab_readonly(SDState *sd)
++{
++    return false;
++}
++
++static size_t gr86_lab_command(SDState *sd, SDRequest *req,
++                               uint8_t *resp, size_t cap)
++{
++    Gr86LabCard *s = GR86_LAB_SDIO(sd);
++    uint8_t last_wake = s->card.wake;
++    size_t n = lab_sdio_command(&s->card, req->cmd, req->arg, resp, cap);
++    gr86_lab_sync_dat1(s);
++    if (s->card.wake != last_wake && s->wake_transitions < 12) {
++        const char *action = s->card.wake == 0x13 ? "request" :
++                             s->card.wake == 0x11 ? "awake" :
++                             s->card.wake == 0x10 ? "sleep" : "other";
++        s->wake_transitions++;
++        fprintf(stderr, "GR86_LAB_HSP wake=%s dat1_low=%d\n",
++                action, lab_sdio_irq_pending(&s->card));
++    }
++    if (s->hsp_primary && n == 4 && req->cmd == 52 &&
++        ((req->arg >> 28) & 15) == 1 && !(resp[2] & 0xcb)) {
++        unsigned addr = (req->arg >> 9) & 0x1ffff;
++        unsigned bit = addr == 0x27 ? 1 : addr == 0x22 ? 2 :
++                       addr == 0x23 ? 4 : addr == 0x21 ? 8 : 0;
++        if (bit && !(s->setup_mask & bit)) {
++            s->setup_mask |= bit;
++            fprintf(stderr, "GR86_LAB_HSP setup_mask=%u\n", s->setup_mask);
++        }
++    }
++    if (req->cmd < 64 && !(s->observed & BIT_ULL(req->cmd))) {
++        s->observed |= BIT_ULL(req->cmd);
++        fprintf(stderr, "GR86_LAB_SDIO cmd=%u response_bytes=%zu\n",
++                (unsigned)req->cmd, n);
++    }
++    return n;
++}
++
++static bool gr86_lab_data_ready(SDState *sd)
++{
++    return lab_sdio_read_ready(&GR86_LAB_SDIO(sd)->card);
++}
++
++static bool gr86_lab_receive_ready(SDState *sd)
++{
++    return lab_sdio_write_ready(&GR86_LAB_SDIO(sd)->card);
++}
++
++/* QEMU's sdbus_read_data and sdbus_write_data require progress even
++ * when the host clocks beyond the transfer. Idle data lines read high. */
++static size_t gr86_lab_read(SDState *sd, void *buf, size_t len)
++{
++    Gr86LabCard *s = GR86_LAB_SDIO(sd);
++    size_t n = lab_sdio_read(&s->card, buf, len);
++    gr86_lab_sync_dat1(s);
++    if (s->hsp_primary && n && !s->card.remaining && s->card.function == 1 &&
++        s->read_reports < 24) {
++        const LabHsp *h = &s->card.hsp;
++        ++s->read_reports;
++        fprintf(stderr, "GR86_LAB_HSP read=%s bytes=%u\n",
++                h->transfer_start == (LAB_STATUS | 0x8000) ? "status" :
++                h->transfer_start == LAB_REPLY ? "reply" : "other",
++                (unsigned)h->transfer_pos);
++    }
++    if (n && !s->read_seen) {
++        fprintf(stderr, "GR86_LAB_SDIO transfer=read\n");
++        s->read_seen = true;
++    }
++    if (n < len) {
++        memset((uint8_t *)buf + n, 0xff, len - n);
++    }
++    return len;
++}
++
++static void gr86_lab_report_write(Gr86LabCard *s, unsigned previous_phase)
++{
++    const LabHsp *h = &s->card.hsp;
++    unsigned bytes = h->transfer_pos;
++
++    if (h->transfer_start == LAB_COMMAND) {
++        /* The card can reject a matching prefix for length or FIFO state.
++         * Keep separate budgets so retries cannot hide an accepted STOP. */
++        bool matched = h->phase != previous_phase;
++        unsigned *count = matched ? &s->accepted_commands : &s->rejected_commands;
++        if (*count >= 8) {
++            return;
++        }
++        ++*count;
++        fprintf(stderr, "GR86_LAB_HSP fifo=command write=%u bytes=%u\n",
++                s->accepted_commands + s->rejected_commands, bytes);
++        if (matched && s->accepted_commands == 1) {
++            fprintf(stderr, "GR86_LAB_HSP first_command_complete=1\n");
++        }
++        fprintf(stderr, "GR86_LAB_HSP phase=%u matched=%d dat1_low=%d\n",
++                (unsigned)h->phase, matched, lab_sdio_irq_pending(&s->card));
++    } else if (h->transfer_start == LAB_CONTROL) {
++        if (s->control_writes < 8) {
++            fprintf(stderr, "GR86_LAB_HSP fifo=control write=%u bytes=%u\n",
++                    ++s->control_writes, bytes);
++        }
++    } else if (previous_phase == LAB_BT_OPEN && h->phase == LAB_BT_OPEN &&
++               h->transfer_start != LAB_REPLY && h->transfer_start != LAB_STATUS &&
++               h->transfer_start != (LAB_STATUS | 0x8000) &&
++               s->client_transfers < 12) {
++        fprintf(stderr, "GR86_LAB_HSP after_confirm=%u command_fifo=0 bytes=%u\n",
++                ++s->client_transfers, bytes);
++    }
++}
++
++static size_t gr86_lab_write(SDState *sd, const void *buf, size_t len)
++{
++    Gr86LabCard *s = GR86_LAB_SDIO(sd);
++    unsigned previous_phase = s->card.hsp.phase;
++    size_t n = lab_sdio_write(&s->card, buf, len);
++    gr86_lab_sync_dat1(s);
++    /* Only the final data callback commits a CMD53. */
++    if (s->hsp_primary && n && !s->card.remaining && s->card.function == 1) {
++        gr86_lab_report_write(s, previous_phase);
++    }
++    if (n && !s->write_seen) {
++        fprintf(stderr, "GR86_LAB_SDIO transfer=write\n");
++        s->write_seen = true;
++    }
++    return len;
++}
++
++static const VMStateDescription gr86_lab_vmsd = {
++    .name = TYPE_GR86_LAB_SDIO,
++    .unmigratable = true,
++};
++
++static const Property gr86_lab_properties[] = {
++    DEFINE_PROP_BOOL("hsp-primary", Gr86LabCard, hsp_primary, false),
++    DEFINE_PROP_BOOL("bt-class", Gr86LabCard, bt_class, false),
++    DEFINE_PROP_BOOL("bt-uart", Gr86LabCard, bt_uart, false),
++};
++
++static void gr86_lab_class_init(ObjectClass *klass, const void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++    SDCardClass *sc = SDMMC_COMMON_CLASS(klass);
++
++    dc->desc = "GR86 one-function SDIO laboratory device (no storage or radio)";
++    dc->realize = gr86_lab_realize;
++    dc->unrealize = gr86_lab_unrealize;
++    dc->vmsd = &gr86_lab_vmsd;
++    device_class_set_props(dc, gr86_lab_properties);
++    device_class_set_legacy_reset(dc, gr86_lab_reset);
++    sc->get_inserted = gr86_lab_present;
++    sc->get_readonly = gr86_lab_readonly;
++    sc->do_command = gr86_lab_command;
++    sc->read_data = gr86_lab_read;
++    sc->write_data = gr86_lab_write;
++    sc->data_ready = gr86_lab_data_ready;
++    sc->receive_ready = gr86_lab_receive_ready;
++}
++
++static const TypeInfo gr86_lab_types[] = {
++    {
++        .name = TYPE_GR86_LAB_SDIO,
++        .parent = TYPE_SDMMC_COMMON,
++        .instance_size = sizeof(Gr86LabCard),
++        .class_init = gr86_lab_class_init,
++    },
++};
++DEFINE_TYPES(gr86_lab_types)
++
+diff --git a/hw/sd/sdhci.c b/hw/sd/sdhci.c
+index e58a610..e8afaa1 100644
+--- a/hw/sd/sdhci.c
++++ b/hw/sd/sdhci.c
+@@ -218,9 +218,14 @@ static uint8_t sdhci_slotint(SDHCIState *s)
+ }
+ 
+ /* Return true if IRQ was pending and delivered */
++#include "qemu_irq.inc"
++
+ static bool sdhci_update_irq(SDHCIState *s)
+ {
+-    bool pending = sdhci_slotint(s);
++    bool pending;
++
++    gr86_lab_update_irq(s);
++    pending = sdhci_slotint(s);
+ 
+     qemu_set_irq(s->irq, pending);
+ 

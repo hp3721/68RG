@@ -1,0 +1,142 @@
+{
+  "hw/char/apl_idma.h": {
+    "after": "7f7890f799eb2c78ea5913b80526aba9b5fdeaa80dadad4e6aa6b115d0e81591",
+    "before": null
+  },
+  "hw/char/apl_tx.h": {
+    "after": "a6578959712a2cddc6d3b6718a5d9c512b02f7b28e83021c100d0b148ccaad1a",
+    "before": null
+  },
+  "hw/char/intel-apl-uart-5abc.c": {
+    "after": "603e47980fbd6bf691d6bfe7604b7c6de8f07c2220b1e65ef9d1bc1c0287a0fe",
+    "before": null
+  },
+  "hw/char/intel-apl-uart-5ac0.c": {
+    "after": "610a83946b30be241454815a30b1836e9d982cf1e0406d35ab068caaf5d0de37",
+    "before": null
+  },
+  "hw/char/intel-apl-uart-5aee.c": {
+    "after": "5dcbfc7c02c616172e5bfb2999f2f31046a8da1597c81f3cdef5068a1460b800",
+    "before": null
+  },
+  "hw/char/meson.build": {
+    "after": "0dac4e7606fc3603b05d670b04fdb0fd0d881680093a774c002e87a13150941e",
+    "before": "1752de912295196324e85dd94eaa1fcf588cc40b13fe697dc1085b9ea83e934e"
+  },
+  "hw/char/power_counts.h": {
+    "after": "507b920d54bc95d205c28b35e8e0a0f067123396acccbc58dbc1f593b0c18b4e",
+    "before": null
+  },
+  "hw/char/power_qemu.h": {
+    "after": "2b8e3b9c981a08fc1b54ba08823968b8d7b2dd7ec4b9cab9dd4cc8a7320c3801",
+    "before": null
+  },
+  "hw/char/tx_pci.inc": {
+    "after": "70bbd093f71ba9cd59027f7f5cffc27b8b915cbdb485aac537e28a32970122a5",
+    "before": null
+  },
+  "hw/display/vmware_vga.c": {
+    "after": "f01dfed67e1f5bce7967e0e826ce9275af4f1fcedae2c65543f4a76066c968f9",
+    "before": "bd49401508ca316837ab7355e73bc4db5c3be291d2cda67d87ef9edc189ccd5e"
+  },
+  "hw/display/vmware_vga_3d.c": {
+    "after": "5127a81a82edadf81b1638e6c170642b709c73e73abc392eb94f583ecb74d14e",
+    "before": "bcaaa8f9375dccb2c2b84f5a7d89a9a34a6461580d9f5666f507ef58947477b0"
+  },
+  "hw/display/vmware_vga_vgpu9.c": {
+    "after": "cc9bef8c24944b9525635f62bb4c4ba344d5c0ab226b1d3a98ddef64432d9197",
+    "before": "050fce1a5c4526cdfb7838c318dd13c600b620279d6e99bf87cc75fc43c0500e"
+  },
+  "hw/i2c/Kconfig": {
+    "after": "69dffedebc2eba63055cf06343b1aa700048b93fdb683b3c6f87a48461b076fd",
+    "before": "64065413fe35e304b44c68f9fe71677ec14a5592552820b06be149717e9295c1"
+  },
+  "hw/i2c/intel-apl-i2c-pci.c": {
+    "after": "9c46d659eb05094221d9b8a4c5b4c9a29c07b3599190ce150b68acaba0fa077d",
+    "before": null
+  },
+  "hw/i2c/meson.build": {
+    "after": "6ef5e7fae1b4be952f022eb6315a3991b65204a7755c979bd0628a9147dc7e51",
+    "before": "e44773a04d42915d5d6740082d039bfa92e37f2e31480c85d0bef1f5505b0e82"
+  },
+  "hw/i386/Kconfig": {
+    "after": "af2585a0ec29a861bfb8dd0023768ee583e4acbb073cad78c4a4729caf4cc0b7",
+    "before": "06079e100049ae26dcab54fd42ed830c2c829c013272fbc31423a180504d6191"
+  },
+  "hw/i386/acpi-common.c": {
+    "after": "74620714785f825d27548c6393939b5f0f4c27893202e91d0b0332ffed865527",
+    "before": "a5e0401119ca2f711001528413e6fe2c0873abb0251f78df75fff8b550d69f03"
+  },
+  "hw/i386/madt_layout.h": {
+    "after": "2d2694d872ecb762a5946ddb583bae8d55ca63057d9371500d1053766dcd3839",
+    "before": null
+  },
+  "hw/i386/pc_piix.c": {
+    "after": "5d56d3af938e785b819cb1acc386f8b225d2bf12b531200037441ea81c32e676",
+    "before": "29116760a95cb65947b0806ad34a3585b02e8f0832593fee6ffbe9d9159d3663"
+  },
+  "hw/intc/apic.c": {
+    "after": "8d6623e0395a9c2607e3af6d494a0117dcdf3fafe8bab9447315a355d2b02fac",
+    "before": "e42940400666cf9d3f9b96949f8a84c3224a647ca28c6e39397dac52f8087875"
+  },
+  "hw/intc/ioapic.c": {
+    "after": "cce94aada05d029b9e03e33564611cd7b9f6dba8e7735ecf1f04e5d44f90e13e",
+    "before": "61997fbff3795bd107689d307b6e7db35f2c64e7d21883c829ab3906c1be70ba"
+  },
+  "hw/isa/piix.c": {
+    "after": "7fe352fa2c02b7731e2f7ef153416fe948287dd2b899d8b404db6e6b4f90f159",
+    "before": "a56704d170adae205679302af2c78f467046d64e636c6862cac03bb5fc4292a5"
+  },
+  "hw/sd/emmc_batch.h": {
+    "after": "41186bb95a37540612ea0d01ed866b29465b75f75185898f2114cf4c62d63ff6",
+    "before": null
+  },
+  "hw/sd/emmc_trace.h": {
+    "after": "c7268858ba4745d4a1e648c5a4955bf7ef847016db798c074e3724ac989d26b1",
+    "before": null
+  },
+  "hw/sd/irq_observe.h": {
+    "after": "cf2eef98b8c18bb6f5e95d4f20ea835822df5ae52bebe18d75e2d9312b6bc6f4",
+    "before": null
+  },
+  "hw/sd/sd.c": {
+    "after": "8363ee25f0a556a47d8290695cbe9e8bad521b8e684f34f05d7f8e6d9c908bf5",
+    "before": "766d98837ade76862ede71435777c8db46cfd62babc4f8b0b6e2c238502593c7"
+  },
+  "hw/sd/sdhci-pci.c": {
+    "after": "3123457128efb5e31867b69ac29ff6b9fccafc87279b65417883d82a9d7fefa5",
+    "before": "d0cdfabc42f2da380c2d94322112acabefdb30a5b0418a03b4364ff5eb148380"
+  },
+  "hw/sd/sdhci.c": {
+    "after": "090c3f0f78d52a8606b31628bdc83c6ae4005c56c5ecdaaafdb0bd479f676c5f",
+    "before": "5b2cc5c6ee0fda2cb4189e375df1143269d15a759e3b706278b397b57ffb88ba"
+  },
+  "hw/sd/status_observe.h": {
+    "after": "013e3a45cae9db800a8243e8db1b181d4aeddcd7e3e51d91dda86ace44689e58",
+    "before": null
+  },
+  "hw/sd/stop_api.h": {
+    "after": "eedb2c196ba7962df070908d7e2136b526e31c963b695f4a15c6630e61d2c8fe",
+    "before": null
+  },
+  "hw/sd/stop_class.h": {
+    "after": "d1824f7b3c4b5e9c029a26ccd7190d2fe35a4e5aed0544434bf8c758e8bdb3b7",
+    "before": null
+  },
+  "hw/ssi/controller.h": {
+    "after": "bd96f22e687d4b312969c4feab6bf5fce7edddec5697e86a081663a0c9858df9",
+    "before": null
+  },
+  "hw/ssi/intel-apl-spi.c": {
+    "after": "4f447d79be7154a7d35633d2b48aed6eb3c69566d74134bbf5a1332956df349e",
+    "before": null
+  },
+  "hw/ssi/meson.build": {
+    "after": "a941976b93523259daa0cb3c94bab1d9aa62ba3a42d584590b1d733a749bb528",
+    "before": "ff66f1fd47e7a53755cb3d30fa3e5e2ac08ab7a93d3189a0b335f3a7ad253ed5"
+  },
+  "include/gr86/irq_api.h": {
+    "after": "67f925dd9872c5a2505c3d786586807b1ae6e3f8c5d1d475a03ff8d83202df0e",
+    "before": null
+  }
+}

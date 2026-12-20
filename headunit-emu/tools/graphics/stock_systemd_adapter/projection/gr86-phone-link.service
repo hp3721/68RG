@@ -1,0 +1,11 @@
+[Unit]
+Description=GR86 bounded A14 iAP2 link check
+ConditionKernelCommandLine=|gr86.phone_link_check=local
+ConditionKernelCommandLine=|gr86.phone_link_check=paired
+After=gr86-projection-link.service carplay.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'exec /opt/gr86-emulator/gr86-phone-link >/dev/ttyS0'
+StandardError=null
+LimitCORE=0

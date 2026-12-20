@@ -1,0 +1,133 @@
+{
+  "sha256": "bc4ddee1bff7a37d3a8d1c6ce2fb754bb2eea20ad7e15ffc59f5bcf32a3058aa",
+  "size": 3252581307,
+  "member": "MSOC/TG1CMM/ALLUPD-NAVI.pkg",
+  "member_size": 4339236930,
+  "inputs": {
+    "QNX_rfs.img": {
+      "offset": 4004,
+      "size": 629145600,
+      "sha256": "dcbd57be3ff5776166e5d52164395faa7a954ad900eb8de8cfb9932bcf7f3e66"
+    },
+    "Linux_rfs.img": {
+      "offset": 629149604,
+      "size": 3670016000,
+      "sha256": "c65a522e3da7c5fc62e150cbec83e3f2a51ba82932a7e310a0cafcca5e4a7f78"
+    },
+    "hvImage_abl_emmc.img": {
+      "offset": 4299175311,
+      "size": 33554432,
+      "sha256": "7e65dcf29a8414e46f47712fca9247f4723df9728d8da85ae6688f8d1068aefb"
+    },
+    "mount_qnxrootfs_1.sh": {
+      "offset": 4332729999,
+      "size": 110,
+      "sha256": "6ac95d4a70455914d4eb2338a4ed15fb9be4f4154a3f8b6316c743a64af921f3"
+    },
+    "bzImage": {
+      "offset": 4332730365,
+      "size": 6485424,
+      "sha256": "6ecef42f51f5d72c5d6866051a0a093543bc9aa04d2953619c7e50cbe78e61fa"
+    },
+    "mount_qnxrootfs_2.sh": {
+      "offset": 4339228023,
+      "size": 110,
+      "sha256": "4f180e86e356ade3df6cb637ee73729c2e1ceefc474429efd81f6bdf6fd0ad94"
+    },
+    "linux.config_1.sign": {
+      "offset": 4299165780,
+      "size": 256,
+      "sha256": "0246ba8f39ebc01446dc9c4c8e2fc4599866f304c8163a35cf5fc65e2c1f36a5"
+    },
+    "linux.config_6": {
+      "offset": 4299166036,
+      "size": 4350,
+      "sha256": "d896d58712295cc1421a13822594df7c8b26e88b00dd7c8c2d58231e33581f6a"
+    },
+    "bzImage.sign": {
+      "offset": 4299170386,
+      "size": 256,
+      "sha256": "9c0e4570d5a12072e194b0be2df0daaab5385edb5ccae5a427038baed8a92bb2"
+    },
+    "linux.config_2.sign": {
+      "offset": 4299170642,
+      "size": 256,
+      "sha256": "966b33c72f4a5d24c6383218b325b248f5d968c64522fc52d8fc89b432feb0a8"
+    },
+    "linux.config_4": {
+      "offset": 4299170898,
+      "size": 4413,
+      "sha256": "586121945d3ac46e6f785eba2e43db136fc07345a1acd2322c5c407997bee2c3"
+    },
+    "linux.config_3.sign": {
+      "offset": 4332729743,
+      "size": 256,
+      "sha256": "70656b556be35849083b8c1a16b710fbf6a70f03c232d436c6cf1f9a996fe564"
+    },
+    "linux.config_5.sign": {
+      "offset": 4332730109,
+      "size": 256,
+      "sha256": "620d5a638a53190750466253268ff2d9b58eb040714aeac2ec6c21fc5c33e181"
+    },
+    "linux.config_2": {
+      "offset": 4339215789,
+      "size": 4413,
+      "sha256": "1dc0ff94e8e3ecf8de3586984c81772abfa87f7d789ed8fbd159754dfca634f9"
+    },
+    "linux.config_3": {
+      "offset": 4339220202,
+      "size": 4413,
+      "sha256": "a000fdbccd15d947f0854de2fe2d6411bbda9b6aadf16af8c557a96e60096667"
+    },
+    "linux.config_6.sign": {
+      "offset": 4339224615,
+      "size": 256,
+      "sha256": "934f6105518cb94f4be9a4163444dd8a0ea203cc52654e0a54d005daa47c57f4"
+    },
+    "linux.config_4.sign": {
+      "offset": 4339227767,
+      "size": 256,
+      "sha256": "e82252218a84000f8099e4ebd9a72e952919afb71b0b3220c4313639a9aabd74"
+    },
+    "linux.config_1": {
+      "offset": 4339228133,
+      "size": 4413,
+      "sha256": "bdd0a671d2164200d460ab74389917ccb615bb8962951224878252f45873cbd1"
+    },
+    "linux.config_5": {
+      "offset": 4339232580,
+      "size": 4350,
+      "sha256": "b92981947f4983707c86cdd00dc918da19c15a9e350dc752d9d64eee6278ade4"
+    }
+  },
+  "containers": {
+    "3": "0f8018a240cd6c0fd731668bb625b0070be1f65d509bae38f5c78a3c358b8047",
+    "7": "b5a5a256997b1a01937d1432f96019d4f8d2fd5b2fd573023ade0de7c28bc937",
+    "31": "2d06c78181b219a683378088e22d7aa331bbdb421426fabbbcff71af685f68a3",
+    "hv": "402d7fbc83ecab81b5342b7bf61f22e876fb159df1214b11e1bef4d9feeb75ae"
+  },
+  "board": {
+    "dlt.conf": {
+      "offset": 109479381,
+      "size": 7975,
+      "sha256": "35cda79aa5cbb96385ba20fb316bcd441c37f186c35c8109653c4b9d1af5e7e7"
+    },
+    "libPBM_Manifest.so": {
+      "offset": 56450812,
+      "size": 12568,
+      "sha256": "75e01a0fee935497427d3194a3566d9615b90dd7d5bfa51c38153bf3bedcf859"
+    },
+    "libPSM_Manifest.so": {
+      "offset": 56581884,
+      "size": 73832,
+      "sha256": "5b60c1d651d921a08f02c6a6726f9453cb2cf58ff894984ad3cfe1f17d1db099"
+    },
+    "psm": {
+      "offset": 15195900,
+      "size": 102544,
+      "sha256": "67e23cc68899802db1326ed439f5ec05ed75d3c25642de7455b7f68cbaccb6de"
+    }
+  },
+  "hv_file": "f6decee7bdb748c7ec71551f1b9f2a0052c0b5d249ae310716705a82d5b0f8b5",
+  "fhi": "ce99f3e6ff120f28b184a41306ace07685105c71f1c27c6a109bb3e631fc6fb3"
+}

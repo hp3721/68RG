@@ -1,0 +1,17 @@
+#!/bin/sh
+# One FHI virtio NIC is already running. Recognize only the same QVM
+# request as the stock-pair adapter. Do not bring up a second stack.
+if test "$#" -eq 4 &&
+   test "$1" = '-dvdevpeer' &&
+   test "$2" = 'peer=/dev/qvm/guest_vm/p2p_1,bind=/dev/vp0,mac=a0b0c0d0e0f0,peer=/dev/qvm/guest_vm/p2p_2,bind=/dev/vp1,mac=a0b0c0d0e0ff' &&
+   test "$3" = '-ptcpip' &&
+   test "$4" = 'pkt_typed_mem=below4G,num_tun_control_interface=0'; then
+    log=/dev/shmem/platform/gr86_network_adapter.log
+    if /bin/sh /dev/shmem/loaderfat/adapter/gr86-native-vp0.sh verify; then
+        echo GR86_NETWORK_VIRTIO_STACK_PRESENT=1 >> "$log"
+        exit 0
+    fi
+    echo GR86_NETWORK_VIRTIO_STACK_PRESENT=0 >> "$log"
+    exit 1
+fi
+exec /sbin/io-pkt-v6-hc "$@"

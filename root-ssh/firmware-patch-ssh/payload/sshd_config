@@ -1,0 +1,16 @@
+Protocol 2
+HostKey /etc/ssh/ssh_host_rsa_key
+HostKey /etc/ssh/ssh_host_dsa_key
+HostKey /etc/ssh/ssh_host_ecdsa_key
+HostKey /etc/ssh/ssh_host_ed25519_key
+PermitRootLogin yes
+AuthorizedKeysFile .ssh/authorized_keys
+PasswordAuthentication yes
+PermitEmptyPasswords yes
+ChallengeResponseAuthentication no
+UsePrivilegeSeparation sandbox
+Compression no
+ClientAliveInterval 15
+ClientAliveCountMax 4
+Subsystem sftp /usr/libexec/sftp-server
+KexAlgorithms +diffie-hellman-group-exchange-sha1,diffie-hellman-group1-sha1

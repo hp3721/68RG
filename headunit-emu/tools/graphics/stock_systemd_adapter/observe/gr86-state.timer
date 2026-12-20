@@ -1,0 +1,9 @@
+[Unit]
+Description=GR86 emulator state snapshots (diagnostic only)
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=1s
+Unit=gr86-state.service
+

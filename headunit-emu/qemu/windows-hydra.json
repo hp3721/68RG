@@ -1,0 +1,38 @@
+{
+  "hw/i386/gr86_north.h": {
+    "after": "4f0cfc1817de8db0934f51f84fe5e922ca5db54dabbd488cbc47407e9899da79",
+    "before": null
+  },
+  "hw/i386/gr86_north.inc": {
+    "after": "510c30a38f70622a9ba972c1bff981c2639056f21f2235e013a28df9a1a0b657",
+    "before": null
+  },
+  "hw/i386/pc_piix.c": {
+    "after": "d676004e754d7fcad6246c28f56c637c0a05d903ff4941dc994aca282694694f",
+    "before": "29116760a95cb65947b0806ad34a3585b02e8f0832593fee6ffbe9d9159d3663"
+  },
+  "hw/sd/card.c": {
+    "after": "f1d79f23802dec9a3cf6edd80d466b65d5e4dcbd11e91fca0d14cf17b0100a69",
+    "before": null
+  },
+  "hw/sd/card.h": {
+    "after": "c4a01f323eab8bdf07d5e67ea0a3bb8de1e6399a6e46f8029539817753cc1a24",
+    "before": null
+  },
+  "hw/sd/meson.build": {
+    "after": "70b112de44573c0b262e0fec2e280fce51bf51d21eb33fb6ce52572121b8763a",
+    "before": "2a63186b1c321e152e383d291fa281abed458115459f5d432904cfe1fbf55792"
+  },
+  "hw/sd/qemu_irq.inc": {
+    "after": "60994527b9f0a178b690204bb86ef79b55dd467ba8abb17e3cf32b8d3371b27a",
+    "before": null
+  },
+  "hw/sd/sd.c": {
+    "after": "11f857f61692edfcc15bd23639dc67fac1326af46ef6a2a5f5ee0d4b59617375",
+    "before": "766d98837ade76862ede71435777c8db46cfd62babc4f8b0b6e2c238502593c7"
+  },
+  "hw/sd/sdhci.c": {
+    "after": "5351aef812b272b3c552539fdc7f7d84f6eb24742cfbb83c002aec390231d0b5",
+    "before": "5b2cc5c6ee0fda2cb4189e375df1143269d15a759e3b706278b397b57ffb88ba"
+  }
+}

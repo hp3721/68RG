@@ -1,0 +1,13 @@
+#!/bin/sh
+# Emulator-only substitution for the QVM peer NIC name in the exact A14
+# animation SLM invocation. The original BusProxy binary and XML stay intact.
+if test "$#" -eq 10 &&
+   test "$1" = '-n' && test "$2" = 'vp0' &&
+   test "$3" = '-d' && test "$4" = 'dlt' &&
+   test "$5" = '-b' && test "$6" = '0' &&
+   test "$7" = '-a' && test "$8" = '172.16.21.3' &&
+   test "$9" = '-r' && test "${10}" = '128'; then
+    echo GR86_BUSPROXY_VP0_TO_VT0=1 >> /dev/shmem/platform/gr86_network_adapter.log
+    exec /usr/local/base/usr/bin/bus_proxy -n vt0 -d dlt -b 0 -a 172.16.21.3 -r 128
+fi
+exec /usr/local/base/usr/bin/bus_proxy "$@"

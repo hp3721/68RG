@@ -1,0 +1,7 @@
+#!/bin/sh
+# Optional diagnostic for a disposable QNX guest. The SLM entry takes no args.
+if [ "$#" -eq 0 ]; then
+    LD_PRELOAD=/dev/shmem/loaderfat/adapter/libgr86-sc-observe.so
+    export LD_PRELOAD
+fi
+exec /usr/local/base/usr/bin/SlaveController "$@"

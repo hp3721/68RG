@@ -1,0 +1,10 @@
+[Unit]
+Description=GR86 isolated PCI serial exchange
+ConditionKernelCommandLine=gr86.phone_port_check=1
+After=gr86-projection-link.service carplay.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'exec /opt/gr86-emulator/gr86-phone-port >/dev/ttyS0'
+StandardError=null
+LimitCORE=0
