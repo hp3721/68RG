@@ -1,5 +1,9 @@
 # 68RG (and ~~ZRB~~)
 
+## Research
+
+[Research index](docs/research/README.md)
+
 ## What is this?
 
 tldr: root ssh access to GR86/BRZ Denso headunits (not for endusers atm)
