@@ -2,7 +2,7 @@ LLM Generated...
 
 # Firmware Patch Kit
 
-![screenshot showing root ssh access into physical head unit](headunit-ssh.png)
+![screenshot showing root ssh access into physical head unit](docs/images/headunit-ssh.png)
 
 **Vendor:** Denso Corporation  
 **Affected Platform:** GR86-family infotainment head unit (Navigation ECU / `MSOC`, observed on A14 US model `TG1CMM`; other reported model IDs: `T41CMM`, `TJ1CMM`, `FG1CMM`)  
