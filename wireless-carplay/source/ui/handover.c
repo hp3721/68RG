@@ -3,6 +3,7 @@
  * libcm and composite callbacks remain owned and dispatched by the factory. */
 #define _GNU_SOURCE
 #include "handover.h"
+#include "consent.h"
 #include <dlfcn.h>
 #include <errno.h>
 #include <pthread.h>
@@ -79,6 +80,7 @@ static _Atomic(session_cb) session_original;
 static atomic_bool cm_live, control_live, list_known, usb_candidate, wired;
 static atomic_uint_fast64_t owner;
 #include "screen.inc"
+#include "usb_takeover.inc"
 /* Serialize a wired takeover with the check/write pair of a wireless EOF.
  * No original composite callback or socket wait runs under this mutex. */
 static pthread_mutex_t transition_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -109,6 +111,12 @@ static void connected(uint8_t count, void *list)
         usb_candidate = true;
     if (occupied || !list_known)
         screen_event(0);
+    if (count == 1 && list) {
+        uint32_t kind;
+        memcpy(&kind, (unsigned char *)list + 0x94, 4);
+        if (!kind)
+            gr86_share_usb(list);
+    }
     original(count, list);
     /* Never release a pending wireless setup ahead of stock dispatch. */
     usb_candidate = occupied;
@@ -254,14 +262,14 @@ bool gr86_handover_preempted(uint64_t generation)
 {
     /* A CM list change alone never evicts a running receiver. A lost
      * generation also catches a wired start+end coalesced into one wake. */
-    return wired || (generation && generation != owner);
+    return wired || (generation && (generation != owner || generation == usb_request));
 }
 bool gr86_handover_clear(void)
 {
     if (!gr86_handover_attached() || wired)
         return false;
     if (owner)
-        return true;
+        return owner != usb_request;
     struct snapshot s = {0};
     return !usb_candidate && read_ui(&s) && s.on == 0 && !wired && !usb_candidate;
 }
@@ -269,6 +277,7 @@ bool gr86_handover_can_prompt(void)
 {
     return !usb_candidate && !owner && gr86_handover_clear() && !owner && !usb_candidate;
 }
+static void release_home(uint64_t generation);
 bool gr86_handover_ready(void)
 {
     int fd = gr86_handover_fd();
@@ -277,6 +286,14 @@ bool gr86_handover_ready(void)
         return false;
     while (read(fd, &count, sizeof count) < 0 && errno == EINTR) {
     }
+    /* Detach can precede stock's session notification. Release only a
+     * pending transfer. USB START and the native failure callback already
+     * take ownership of the published state and clear owner. */
+    pthread_mutex_lock(&transition_lock);
+    uint64_t prior = owner;
+    if (prior && prior == usb_request && (!usb_candidate || !gr86_handover_attached()))
+        release_home(prior);
+    pthread_mutex_unlock(&transition_lock);
     return gr86_handover_clear();
 }
 static void release_home(uint64_t generation)
@@ -308,6 +325,13 @@ bool gr86_handover_start(uint64_t generation)
 void gr86_handover_end(uint64_t generation)
 {
     pthread_mutex_lock(&transition_lock);
-    release_home(generation);
+    /* The worker closes the wireless media lease immediately. While CM is
+     * establishing the new session, avoid our own redundant OFF then ON.
+     * Never suppress the factory S6 timeout, disconnect or screen events. */
+    if (generation && generation == owner && generation == usb_request && usb_candidate && !wired &&
+        gr86_handover_attached())
+        screen_event(0);
+    else
+        release_home(generation);
     pthread_mutex_unlock(&transition_lock);
 }

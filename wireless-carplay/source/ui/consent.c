@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include "consent_store.h"
 
 #define SERVICE "_ZN8nativesc7carplay21CarPlayServiceService"
@@ -301,6 +302,9 @@ void gr86_consent_name(uint64_t token, const char fallback[128])
         refresh();
 }
 
+static bool prompt_id(char out[16]);
+#include "shared_phone.inc"
+
 /* Can arrive before the driver answers or after a remembered choice. Never
  * inherit another Bluetooth peer's permission from a USB identifier. */
 void gr86_consent_bind(uint64_t token, const char id[41])
@@ -308,11 +312,19 @@ void gr86_consent_bind(uint64_t token, const char id[41])
     if (!token || !normalized(id))
         return;
     bool updated = false;
+    bool saved = remembered_usb(id);
+    char hide[16] = {0};
     pthread_mutex_lock(&lock);
     if (request.token == token && !request.phone[0] && load_store()) {
         int index = by_address(request.address);
         int prior = by_phone(id);
-        if (index >= 0 && records.rows[index].phone[0] && index != prior) {
+        if (saved && import_usb(id)) {
+            if (request.prompt)
+                memcpy(hide, request.key, 16);
+            request.prompt = false;
+            updated = true;
+            notify();
+        } else if (index >= 0 && records.rows[index].phone[0] && index != prior) {
             /* Address reuse is not proof of identity. */
             request.result = -2;
             notify();
@@ -346,6 +358,13 @@ void gr86_consent_bind(uint64_t token, const char id[41])
         }
     }
     pthread_mutex_unlock(&lock);
+    if (hide[0] && owns_prompt(hide)) {
+        void *data = api.data(), *listener = api.listener();
+        if (data)
+            api.set_ons(data, false);
+        if (listener)
+            (void)api.mode(listener, 91, 1, 1);
+    }
     if (updated)
         refresh();
 }
@@ -427,8 +446,7 @@ static int apply_event(enum action action, const char key[16], uint8_t use, uint
 }
 
 /* A native removal or refusal also withdraws matching wireless permission.
- * Never turn a wired Yes into wireless approval. The original handler owns
- * the wired transaction and its reply, including any list republication. */
+ * The factory handler owns the wired transaction and republishes the list. */
 static void revoke_wired(const char id[41], enum action action, uint8_t skip)
 {
     pthread_mutex_lock(&lock);
@@ -489,7 +507,9 @@ static int message(struct facade *self, const struct user_event *event, enum act
     bool revoke = (action == REMOVE ||
                    (action == ANSWER && !event->operation[0x78] && event->operation[0x79] <= 1)) &&
                   usb_id(wired, id);
-    if (revoke && action == ANSWER)
+    bool edit = action == ANSWER && event->operation[0x78] == 1 && event->operation[0x79] <= 1 &&
+                usb_id(wired, id);
+    if ((revoke || edit) && action == ANSWER)
         skip = event->operation[0x79];
     if (id->type == WIRELESS_MARKER && id->model == WIRELESS_MODEL && id->serial.len == 15 &&
         id->serial.p) {
@@ -503,6 +523,17 @@ static int message(struct facade *self, const struct user_event *event, enum act
     if (revoke) {
         revoke_wired(wired, action, skip);
         return original(self, event);
+    }
+    if (edit) {
+        struct record before = {0};
+        pthread_mutex_lock(&lock);
+        int i = load_store() ? by_phone(wired) : -1;
+        if (i >= 0)
+            before = records.rows[i];
+        pthread_mutex_unlock(&lock);
+        int rc = original(self, event);
+        sync_usb_choice(&before, skip);
+        return rc;
     }
     if (cold) {
         pthread_mutex_lock(&lock);
@@ -614,8 +645,9 @@ int gr86_consent_result(uint64_t token)
     pthread_mutex_unlock(&lock);
     return result;
 }
-int gr86_consent_begin(const uint8_t remote[6], uint64_t token)
+int gr86_consent_start(const uint8_t remote[6], uint64_t token, const char *usb)
 {
+    bool saved = usb && normalized(usb) && remembered_usb(usb);
     if (!token || !remote || !memcmp(remote, (uint8_t[6]){0}, 6) || gr86_consent_fd() < 0 ||
         !gr86_handover_can_prompt())
         return -2;
@@ -631,7 +663,7 @@ int gr86_consent_begin(const uint8_t remote[6], uint64_t token)
     memcpy(request.address, remote, 6);
     if (i >= 0 && records.rows[i].skip)
         request.result = records.rows[i].allow ? 1 : -1;
-    else if (!prompt_id(request.key))
+    else if (!(saved && import_usb(usb)) && !prompt_id(request.key))
         request.result = -2;
     struct str serial;
     short_string(&serial, request.key);

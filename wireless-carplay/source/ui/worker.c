@@ -63,7 +63,7 @@ static void publish(struct route_state *r, bool ready)
     }
     if (ready && (r->shown || gr86_handover_can_prompt())) {
         int result = r->shown ? gr86_consent_result(r->q.serial)
-                              : gr86_consent_begin(r->q.remote, r->q.serial);
+                              : gr86_consent_start(r->q.remote, r->q.serial, r->usb);
         r->shown = true;
         if (!r->bound && r->usb[0] && result >= -1) {
             gr86_consent_bind(r->q.serial, r->usb);

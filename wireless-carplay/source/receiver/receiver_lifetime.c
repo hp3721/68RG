@@ -10,6 +10,8 @@
 #include <string.h>
 
 #define PUBLIC __attribute__((visibility("default")))
+#include "audio.inc"
+
 typedef void (*callback)(void *, void *);
 typedef struct {
     void *context;

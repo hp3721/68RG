@@ -84,7 +84,7 @@ static int transport_id(void *device, const void *parameter, void *context)
     selected_event("projection", match ? "transport_match" : "transport_mismatch", 0, 0);
     if (!match)
         o->suppressed = true;
-    else if (!o->suppressed && !o->phone_usb[0]) {
+    else if (!o->suppressed) {
         /* Only a notification binding this Bluetooth peer can provide
          * the optional USB ID. Copy no parser pointers across events. */
         cp_id_field usb = {0};
@@ -93,8 +93,16 @@ static int transport_id(void *device, const void *parameter, void *context)
         const char *serial = NULL;
         if (usb.count == 1 && usb.values)
             memcpy(&serial, usb.values, sizeof serial);
-        if (serial)
-            (void)gr86_phone_id(o->phone_usb, serial, strnlen(serial, 41));
+        char normalized[41] = {0};
+        if (serial && gr86_phone_id(normalized, serial, strnlen(serial, 41))) {
+            if (o->phone_usb[0] && strcmp(o->phone_usb, normalized)) {
+                /* A live subscription cannot switch the phone associated
+                 * with the user's decision. Keep the saved record intact. */
+                selected_event("projection", "transport_conflict", 0, 0);
+                o->suppressed = true;
+            } else
+                memcpy(o->phone_usb, normalized, sizeof normalized);
+        }
     }
     return 0;
 }
@@ -227,11 +235,13 @@ bool dispatch_device_state(live_wifi_observer *o)
     if (!b->connected || !b->ctx || b->pending || !o->local_id || b->route != o->local_id)
         return false;
     ssize_t n = recv(b->fd, msg, sizeof msg, MSG_PEEK | MSG_TRUNC | MSG_DONTWAIT);
-    if (n != sizeof msg || msg[0] != 7 || !msg[1] || (msg[2] && msg[2] != sizeof msg)) {
-        selected_event("projection", "state_invalid", n, 0);
+    if (n != sizeof msg || msg[0] != 7 || (msg[2] && msg[2] != sizeof msg)) {
+        selected_event("projection", "state_invalid", n, n == sizeof msg && msg[0] == 7);
         return false;
     }
-    bool same = msg[1] == o->local_id;
+    /* The stock publisher copies the route verbatim, including zero.
+     * Like the idle broker, forward route zero only as information. */
+    bool same = msg[1] != 0 && msg[1] == o->local_id;
     /* A14 iap2_service 414a03..414a32 stores the scalar at +0x10c. */
     uint32_t code = msg[67];
     int handled = iAP2ServiceHandleEvents(b->ctx);
@@ -241,7 +251,8 @@ bool dispatch_device_state(live_wifi_observer *o)
         return false;
     }
     if (!same) {
-        selected_event("projection", "other_device_state", handled, 0);
+        selected_event("projection", msg[1] ? "other_device_state" : "unbound_device_state",
+                       handled, 0);
         return true;
     }
     selected_event("projection", "device_state", code <= 255 ? (long)code : -1, 0);
