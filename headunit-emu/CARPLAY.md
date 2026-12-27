@@ -15,6 +15,17 @@ bash tools/graphics/stock_systemd_adapter/stage_receiver.sh --iap-projection
 
 The stage script derives a new receiver root and writes `tmp/a14-home/iap-projection.json`. Its build inputs come from the verified local A14 archive. For a separate diagnostic build, prefix the last command with `GR86_STAGE_NATIVE_SCREEN_REQUEST=1` to test the stock screen-release and RequestUI sequence, or `GR86_STAGE_EMU_CARPLAY_UI=1` to test the emulator's Home connection callback. Record the flags used for each build. The receiver variants share a profile filename.
 
+For visible CarPlay frames in QEMU, stage the emulator-only Weston GBM guard
+and IVI video overlay from the same pinned receiver image. This makes a new
+disposable root and leaves the factory receiver and original A14 image intact.
+
+```powershell
+py -3.12 -B tools/graphics/stage_weston_gbm_guard.py
+```
+
+The script writes `tmp/a14-home/carplay-video-shim.json`. These display
+adapters are for nested QEMU rendering and must not be installed on a car.
+
 In PowerShell, validate the image chain and virtual peripherals before scheduling a live session.
 
 ```powershell
@@ -28,6 +39,7 @@ $wireless = @{
     AclBuffers = 2
     Mic2 = 'high'
     PairedProjection = $true
+    CarplayVideoShim = $true
 }
 & $homeScript @wireless -CheckOnly
 ```

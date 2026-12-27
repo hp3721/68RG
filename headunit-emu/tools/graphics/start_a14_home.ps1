@@ -85,6 +85,8 @@ param(
     [switch]$PairedFirstRequest,
     [switch]$PairedProjection,
     [switch]$WestonFirstFault,
+    [switch]$WestonGbmGuard,
+    [switch]$CarplayVideoShim,
     [switch]$AutoVirtualPair,
     [switch]$ProfileCheck,
     [switch]$SdpCounters,
@@ -116,6 +118,12 @@ if ($PairedProjection) {
 }
 if ($WestonFirstFault -and !$PairedProjection) {
     throw 'WestonFirstFault requires the isolated paired projection profile.'
+}
+if ($WestonGbmGuard -and (!$PairedProjection -or $WestonFirstFault)) {
+    throw 'WestonGbmGuard requires the isolated paired projection profile without the fault witness.'
+}
+if ($CarplayVideoShim -and (!$PairedProjection -or $WestonFirstFault -or $WestonGbmGuard)) {
+    throw 'CarplayVideoShim requires the isolated paired projection profile without other Weston diagnostics.'
 }
 if ($AutoVirtualPair -and (!$ProjectionLink -or !$ReceiverLink -or !$VirtualController -or
         $Headless -or $BenchHost -ne 'compare-iap' -or $AclBuffers -ne 2)) {
@@ -275,6 +283,18 @@ if ($WestonFirstFault) {
     if ($fault.base_sha256 -ine $pins.linux.sha256) { throw 'Stale Weston first-fault base.' }
     Confirm-A14Input $fault.linux '^tmp/stock-linux-pair\.[A-Za-z0-9]{8}/root-air-transmitter\.img$' 'Weston first-fault image'
     $pins.linux = $fault.linux
+}
+if ($WestonGbmGuard) {
+    $guard = Get-Content -Raw -LiteralPath (Join-Path $root 'tmp\a14-home\weston-gbm-guard.json') | ConvertFrom-Json
+    if ($guard.base_sha256 -ine $pins.linux.sha256) { throw 'Stale Weston GBM guard base.' }
+    Confirm-A14Input $guard.linux '^tmp/stock-linux-pair\.[A-Za-z0-9]{8}/root-air-transmitter\.img$' 'Weston GBM guard image'
+    $pins.linux = $guard.linux
+}
+if ($CarplayVideoShim) {
+    $video = Get-Content -Raw -LiteralPath (Join-Path $root 'tmp\a14-home\carplay-video-shim.json') | ConvertFrom-Json
+    if ($video.base_sha256 -ine $pins.linux.sha256) { throw 'Stale CarPlay video shim base.' }
+    Confirm-A14Input $video.linux '^tmp/stock-linux-pair\.[A-Za-z0-9]{8}/root-air-transmitter\.img$' 'CarPlay video shim image'
+    $pins.linux = $video.linux
 }
 if ($StockUpdateUsb) {
     $usbPin = Get-Content -Raw -LiteralPath (Join-Path $root 'tmp\a14-home\usb-stock.json') | ConvertFrom-Json
