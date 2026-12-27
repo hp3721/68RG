@@ -1,0 +1,17 @@
+[Unit]
+ConditionPathExists=/run/gr86-carplay/active
+Description=GR86 CSR6030 Simple NME AP & Wireless CarPlay Daemon
+After=tel.service iap2_service.service gr86-carplay-verify.service
+Wants=tel.service gr86-carplay-verify.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+Environment=LD_PRELOAD= LD_AUDIT= LD_LIBRARY_PATH=
+ExecStart=/usr/bin/gr86-carplay-launch.sh ap
+ExecStopPost=/usr/bin/gr86-ap-cleanup
+KillMode=process
+KillSignal=SIGTERM
+TimeoutStopSec=20s
+Restart=no

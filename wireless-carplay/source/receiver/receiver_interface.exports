@@ -1,0 +1,9 @@
+GR86_RECEIVER_1 {
+    global:
+        SocketGetInterfaceInfo;
+        DNSServiceRegister;
+        DNSServiceUpdateRecord;
+        DNSServiceRefDeallocate;
+    local:
+        *;
+};

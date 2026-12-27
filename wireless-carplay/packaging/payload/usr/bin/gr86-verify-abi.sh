@@ -1,0 +1,68 @@
+#!/bin/sh
+# Compatibility gate shared by the installer and boot service.
+set +x
+set -eu
+check_component() {
+    expected=$1
+    path=$2
+    test -f "$path" && test -r "$path" || exit 2
+    actual=$(sha256sum "$path")
+    if [ "$actual" != "$expected  $path" ]; then
+        printf 'GR86_ABI component_mismatch=%s\n' "$path" >&2
+        exit 2
+    fi
+}
+check_component 67f05f38f37380ebf78b93e87590fbf1a5a9e86e5a63069ecb8d587705c30dec /bin/iPodPlayerCore.out
+check_component 5d61516248ec594bac591fa27e7afb2938ca726ac03f46df9297c62b2b8f03bc /bin/carplayd
+check_component f30b33fe51ac6f6517fd8a258bad76ae5c724cbce978b867a092d623bad37ad0 /usr/bin/proc_tel
+check_component 9f90dd23270929dabfebc361d1e1f45fad5235c45f481ebe4df1dea67fea6625 /usr/bin/start_tel_service.sh
+check_component aa682ccbbf833bacdbb0424533fff854a5acad5a1b703520d1d9da1ff1b402f6 /lib64/libipod-iap2-interface.so
+check_component 3924544edf5f054c824a9502435800c3cd9f088e445b9ec6f59c931850b4f501 /lib64/libipod-iap2-session.so
+check_component 520b6949b8067185b62326a87b9a2074ea2abff6d898086343603f6593c81dd0 /lib64/libipod-iap2-linklayer.so
+check_component be3bf9352fe471c25b6fa1473a73d1fe60fe95c3317960dafe19e568553cf3a8 /lib64/libipod-iap2-transport.so
+check_component fac3ea5f12b4945866e1b1aeaae665eae6e053459e3f573a6da92f810d9e9738 /lib64/libipod-iap2_bluetooth_plugin.so
+check_component 1b7d177da52ca0271f01a5bc82bab3adae00906ced2e6cf9b2dbbe870a3c6696 /lib64/libipod-iap2_over_carplay_plugin.so
+check_component b19bc7d3a0a33eeb8b54f35b5b0fb7e1c45e9ef0ae0608588f38bf3ffac9bb90 /lib64/libcarplay-plugin-core.so
+check_component 66a79069db2eadada3e5646a5fba23eff1d34a8472cad85bbaa02968f6822b9c /usr/lib64/libwcm.so
+check_component 0e67e6943a6e8ce239e120b831b9c2d1b48797b2562b8b15d46841cc598f784c /usr/lib64/libwccm.so
+check_component 9d62d5c3e92f06f31e4a0c07f1de01f69c56d92d389a3fe0218cbba9c548da78 /usr/lib64/libwcp.so
+check_component c681ab868a1c503c60e9cc3198ebad37a5830e29ff7a06fc38681e9b5679d5d5 /usr/lib64/libwdms.so
+check_component 588a9fe31519ca41bb481a871ed90b71350569c4c1559e24ad0650d0ff89eafb /lib/modules/denso/unifi_sdio.ko
+check_component 7c0e805c4a2f6294a33ae79b8e4ad8a0091b39a699d6da2906636d93950e71e1 /lib/firmware/CSR_XXXXXXXX_subsys2_config2.hcf
+check_component 5a898894e3f9577199c009833575267e7c607678e5d44f30f6cc661916b5a761 /usr/sbin/dhcpd
+check_component 0a571bfd10d7f0932b3a9848cf81d2caf9551a6365810eb3b32ab2eb90488a5d /etc/hostapd/cplay-dhcpd.conf
+check_component e95254b1a3565b7ca44508f90cbcedccf8d4eea353d19f7c9470c560daba7083 /lib64/libc-2.24.so
+check_component d6a69d6afdeec733ffdd1841a9b0cc7a015531de01b1f959505fec2430cd370e /lib64/libdl-2.24.so
+check_component b17623f30a4ee2ac360071a55d9e4193490ff60ac27afee70adeb3c9558368ab /lib64/libpthread-2.24.so
+check_component b891597891f1b67d15ead125e1f909c4da4a5fb5b55c597b85eeb2b177026a1c /lib/systemd/system/tel.service
+check_component f8874206a8c3e28b2c67e97b38b88c7ea6a710a5dac83674d3119d667a0c3a5c /lib/systemd/system/ipod-player.service
+check_component aa4acf5a2fa3a9ad8089d7a8fdfa09b0b6c844274b8360f09f21de709635d2dc /lib/systemd/system/carplay.service
+check_component 4728dc893d57be6ca7ce5559a5777556a58335a0c1d8a681153955d890f780a2 /lib/systemd/system/iap2_service.service
+if test -e /lib/firmware/subsys2_config2.hcf || test -L /lib/firmware/subsys2_config2.hcf; then
+    check_component 7c0e805c4a2f6294a33ae79b8e4ad8a0091b39a699d6da2906636d93950e71e1 /lib/firmware/subsys2_config2.hcf
+fi
+check_component 879ec1be1cb34bd27c151bdb336a338dbb2f4bb5b644b568961aed586e0121e2 /bin/kmodule_loader
+check_component 595391168f4808f080ba3486c08e414625b7d2c70524652e24bed6b906ac7b0c /etc/kmodule_loader_cfg/usb-setup.conf
+check_component 105a0034bf77270e839234dd044e0f6666e0a26d835a9a57124872450721600c /lib/systemd/system/carplay_ps.service
+check_component 1322a7998bd099adb34174a910332dee7d80ef13710309be76e0b307135fbfec /lib/systemd/system/usb-setup.service
+check_component 7a4ca45c5bb79a88543ae7676514ea20c92a60f447093826e4290f2ddb616274 /lib/systemd/system/cdc_dcm_load.service
+check_component 51c3fc11da083c3ddf71e254063c43c285bd650d9910f2a47acad40dee92adc3 /lib/systemd/system/slot_ushc_load.service
+check_component 20b4c928800c081a3b0a25312bcb345400be0a5f084c13e72419a3ba11c9c2ff /lib64/libcarplay-plugin.so
+check_component 25f31983e4edc22593d5bf30a1835a40eea5bb075f1e10079edc1761c1d69453 /lib64/ld-2.24.so
+check_component 26071f406df3c25d7c2ad10e61dd15807bc50a55f930f112d75b6a9e0d5831ac /usr/lib64/libaaam.so
+check_component a0239b22a67842afc4e6bf9420fb998d6204100250112c44015936879275be11 /usr/lib64/libCarPlayServicesvcontainer.so
+check_component 0ac2cbb13eee8bd0b98f77699fbd6a96aba1129d2c71c565e5b16bfc0f534ec9 /usr/lib64/libcm.so
+check_component 9e41e9749f76c86c61301b1ad547bab9505e40716fc2cf702980205cc8ccc5e4 /usr/lib64/libcarplay_composite.so
+check_component 1d4f94d0b67c84385a3d100739c11b7b3bc5611e97c42d8e35ccc822e8a8dfd0 /usr/bin/carplay_ps
+check_component d0049a4c67e2b38bbf95acf703ef34251a9a1a563e29a7e2275e4e611deffd0d /usr/lib64/libkmod.so.2
+check_component 3ca50afeff18cd6f8091a0db9456f8b1a2d5efde8442cee485f8e1d3557521ef /usr/lib64/libdns_sd.so
+check_component b743a62e1fad537ea7b0b1ba13d0a175382808751e0c8e7b9a9db85fc6b08300 /bin/iap2_service
+
+# Factory CarPlay audio negotiation, conversion and decoder configuration.
+check_component 0ebd6630bf85742c426a797d700eea32141dcb042188892a2fe0358013ac5ddd /lib64/libcarplay-audio-codec.so
+check_component 64cc9676a18871632c6d3d82b323a92f78f555820b1d8eacba94e24543302e7a /lib64/libcarplay-gstreamer.so
+check_component 065e1a41dd8a59ca2d76e248331450bee511f2cd8a624f69d8c8484b6e7b22c8 /usr/lib64/libgstreamer-1.0.so.0
+check_component 1a63ea88e2eebc74ba3b3159ec61ddcbb1340b3a86873c3cd175f4ab55235037 /usr/lib64/gstreamer-1.0/libgstsaskenaudiodec.so
+check_component 413ce8ad35f7c632d632fa8917a772c126193dc0cedd88330b5e2cf8c0b40731 /usr/lib64/sasken/libeaacplusdec.so.0.0.15
+check_component 517c95a867795a5d8eef7156389e9eb45ca58f87e294000bf185c060ffdde31d /usr/share/gstsaskenplugin.conf
+check_component 043cfd6ca1f3be0abfc6b83d03a4fbacb3b6d2eb95ed4aa24d6aad9d83a19729 /etc/pfcfg/carplay.cfg
