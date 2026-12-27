@@ -1,0 +1,18 @@
+[Unit]
+ConditionPathExists=/run/gr86-carplay/active
+After=gr86-carplay-verify.service
+Description=GR86 WLAN fault evidence and station recovery monitor
+After=persistent-partition.target
+Before=tel.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/gr86-wlan-watch
+RuntimeDirectory=gr86-wlan
+RuntimeDirectoryMode=0755
+UMask=0022
+Restart=no
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes

@@ -1,0 +1,13 @@
+[Unit]
+ConditionPathExists=/run/gr86-carplay/active
+Description=GR86 Wireless CarPlay iAP2 Selected-Session Owner
+After=iap2_service.service tel.service gr86-ap-owner.service gr86-carplay-verify.service
+Wants=iap2_service.service tel.service gr86-ap-owner.service gr86-carplay-verify.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+Environment=LD_LIBRARY_PATH=/usr/lib64
+ExecStart=/usr/bin/gr86-carplay-launch.sh owner
+Restart=no

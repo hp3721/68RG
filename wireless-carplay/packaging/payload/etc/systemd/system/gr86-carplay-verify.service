@@ -1,0 +1,14 @@
+[Unit]
+Description=Check firmware and wireless CarPlay installation at boot
+Requires=persistent-partition.target
+After=persistent-partition.target
+Before=usb-setup.service tel.service ipod-player.service carplay.service
+RequiresMountsFor=/data
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/bin/gr86-verify-boot.sh
+TimeoutStartSec=30
+RemainAfterExit=yes
